@@ -4,7 +4,7 @@
  * 不验证像素与交互手势，那些属于真机 Self Test。
  */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { render } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 
 import { emptyDb, type Db } from '../domain/types';
 import { useStore } from '../store';
@@ -18,6 +18,15 @@ import SelectClipsScreen from '../../app/plan/[planId]/select-clips';
 import LibraryScreen from '../../app/(tabs)/library';
 import MaterialsScreen from '../../app/(tabs)/materials';
 import MeScreen from '../../app/(tabs)/me';
+import { pickVideoFromLibrary } from '../lib/video';
+
+jest.mock('../lib/video', () => {
+  const actual = jest.requireActual('../lib/video') as typeof import('../lib/video');
+  return {
+    ...actual,
+    pickVideoFromLibrary: jest.fn(async () => null),
+  };
+});
 
 type RouterMock = { __setParams: (next: Record<string, string>) => void };
 const routerMock = jest.requireMock('expo-router') as RouterMock;
@@ -103,6 +112,37 @@ describe('拍摄计划详情', () => {
     expect(view.getByText('抖音原视频')).toBeTruthy();
     expect(view.getByText('开场 · 切菜特写')).toBeTruthy();
     expect(view.getByText('开始拍摄')).toBeTruthy();
+    expect(view.getByLabelText('修改视频名称 抖音原视频')).toBeTruthy();
+  });
+
+  it('选完视频后弹出命名窗口，默认显示文件名', async () => {
+    setDb(seed());
+    routerMock.__setParams({ planId: 'p1' });
+    jest.mocked(pickVideoFromLibrary).mockResolvedValueOnce({
+      uri: 'file:///cache/8062.mp4',
+      durationMs: 19000,
+      width: 1080,
+      height: 1920,
+      fileName: '8062.mp4',
+    });
+    const view = await render(<PlanDetailScreen />);
+    await fireEvent.press(view.getByText('导入视频'));
+    expect(await view.findByText('命名参考视频')).toBeTruthy();
+    expect(view.getByDisplayValue('8062')).toBeTruthy();
+    await fireEvent.press(view.getByLabelText('取消'));
+    expect(view.queryByText('命名参考视频')).toBeNull();
+  });
+
+  it('参考视频列表可以修改名称', async () => {
+    setDb(seed());
+    routerMock.__setParams({ planId: 'p1' });
+    const view = await render(<PlanDetailScreen />);
+    await fireEvent.press(view.getByLabelText('修改视频名称 抖音原视频'));
+    const input = await view.findByDisplayValue('抖音原视频');
+    await fireEvent.changeText(input, '厨房原片');
+    expect(view.getByDisplayValue('厨房原片')).toBeTruthy();
+    await fireEvent.press(view.getByLabelText('保存'));
+    expect(await view.findByLabelText('修改视频名称 厨房原片')).toBeTruthy();
   });
 
   it('计划不存在时渲染兜底，不崩', async () => {
@@ -137,6 +177,8 @@ describe('选择参考镜头', () => {
     const view = await render(<SelectClipsScreen />);
     expect(view.getByText('已选 0 个镜头')).toBeTruthy();
     expect(view.getAllByText(/抖音原视频/).length).toBeGreaterThan(0);
+    expect(view.getByText('已加入')).toBeTruthy();
+    expect(view.getByLabelText('开场 · 切菜特写，已在镜头清单中')).toBeTruthy();
   });
 });
 

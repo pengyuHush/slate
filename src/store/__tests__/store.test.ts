@@ -79,6 +79,10 @@ vi.mock('../../lib/video', () => ({
     sizeBytes: 999,
   })),
   pickVideoFromLibrary: vi.fn(async () => null),
+  referenceTitleFromFileName: (fileName?: string) => {
+    const base = fileName?.replace(/\.[^.]+$/, '').trim();
+    return base || '参考视频';
+  },
 }));
 
 import { useStore } from '../index';
@@ -143,6 +147,41 @@ describe('store: 参考视频与镜头', () => {
     expect(reference?.durationMs).toBe(84000);
     expect(reference?.title).toBe('抖音原视频');
     expect(reference?.thumbUri).toBe('file:///documents/Slate/thumbs/ref.jpg');
+  });
+
+  it('importReference 使用命名窗口里的名称，空名称回退到文件名', async () => {
+    const planId = useStore.getState().createPlan({ title: 'P' });
+    const video = {
+      uri: 'file:///cache/picked.mp4',
+      durationMs: 19000,
+      width: 1080,
+      height: 1920,
+      fileName: '8062.mp4',
+    };
+    const named = await useStore.getState().importReference(planId, video, '  开场原片  ');
+    expect(useStore.getState().db.references.find((r) => r.id === named)?.title).toBe('开场原片');
+    const fallback = await useStore.getState().importReference(planId, video, '   ');
+    expect(useStore.getState().db.references.find((r) => r.id === fallback)?.title).toBe('8062');
+  });
+
+  it('updateReference 修改名称，空名称不写入', () => {
+    seedDb((db) => {
+      db.references.push({
+        id: 'r1',
+        planId: 'p1',
+        title: '8062',
+        uri: 'file:///a.mp4',
+        thumbUri: null,
+        durationMs: 19000,
+        width: 1080,
+        height: 1920,
+        createdAt: 0,
+      });
+    });
+    expect(useStore.getState().updateReference('r1', '  厨房原片  ')).toBe(true);
+    expect(useStore.getState().db.references[0]?.title).toBe('厨房原片');
+    expect(useStore.getState().updateReference('r1', '   ')).toBe(false);
+    expect(useStore.getState().db.references[0]?.title).toBe('厨房原片');
   });
 
   it('createClip 拒绝短于 0.8 秒的区间', () => {
@@ -219,6 +258,47 @@ describe('store: 参考视频与镜头', () => {
     expect(second.added).toBe(1);
     expect(shots.map((s) => s.index)).toEqual([1, 2, 3]);
     expect(shots.map((s) => s.name)).toEqual(['镜头一', '镜头二', '镜头三']);
+    expect(shots.map((s) => s.clipId)).toEqual(['c1', 'c2', 'c3']);
+  });
+
+  it('promoteClips 同一个参考镜头不能重复加入', () => {
+    seedDb((db) => {
+      db.plans.push({ id: 'p1', title: 'P', createdAt: 0, updatedAt: 0 });
+      db.clips.push(
+        { id: 'c1', referenceId: 'r1', name: '镜头 01', startMs: 0, endMs: 1000, tagId: null, createdAt: 0 },
+        { id: 'c2', referenceId: 'r1', name: '镜头 02', startMs: 1000, endMs: 2000, tagId: null, createdAt: 0 },
+      );
+    });
+    expect(useStore.getState().promoteClips('p1', ['c1', 'c1', 'c2'])).toEqual({ added: 2, skipped: 1 });
+    const again = useStore.getState().promoteClips('p1', ['c1', 'c2']);
+    expect(again).toEqual({ added: 0, skipped: 2 });
+    const shots = useStore.getState().db.shots;
+    expect(shots.map((s) => s.clipId)).toEqual(['c1', 'c2']);
+    expect(shots.map((s) => s.index)).toEqual([1, 2]);
+  });
+
+  it('promoteClips 把没有 clipId 的旧镜头也视为已加入', () => {
+    seedDb((db) => {
+      db.plans.push({ id: 'p1', title: 'P', createdAt: 0, updatedAt: 0 });
+      db.clips.push(
+        { id: 'c1', referenceId: 'r1', name: '镜头 01', startMs: 0, endMs: 1000, tagId: null, createdAt: 0 },
+        { id: 'c2', referenceId: 'r1', name: '镜头 02', startMs: 0, endMs: 1000, tagId: null, createdAt: 0 },
+      );
+      db.shots.push({
+        id: 's1',
+        planId: 'p1',
+        index: 1,
+        name: '镜头 01',
+        tagId: null,
+        referenceId: 'r1',
+        startMs: 0,
+        endMs: 1000,
+        createdAt: 0,
+      });
+    });
+    const result = useStore.getState().promoteClips('p1', ['c1', 'c2']);
+    expect(result).toEqual({ added: 1, skipped: 1 });
+    expect(useStore.getState().db.shots.map((s) => s.clipId ?? s.id)).toEqual(['s1', 'c2']);
   });
   it('updateClip 改名与改标签，不影响区间', () => {
     seedDb((db) => {

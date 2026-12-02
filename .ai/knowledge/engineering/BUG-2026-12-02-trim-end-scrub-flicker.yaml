@@ -1,0 +1,89 @@
+schema_version: kdd-knowledge/v1
+id: BUG-2026-12-02-trim-end-scrub-flicker
+spec_id: BUG-2026-12-02-trim-end-scrub-flicker
+version: 0.1.0
+title: 向后拖终点时进度点闪回靠前，命名预览改为 9:16
+document_type: engineering
+summary: 命名卡终点滑块用 locationX 计算时间。向后拖时手指压在圆点上，坐标变成相对圆点的很小值，终点被钳到约 0.8 秒，所以闪回 00:01。修复改为 pageX 减去轨道窗口坐标，并让圆点不接触摸。预览从高 96 的横条改为居中 9:16、高 220。
+what_happened: |
+  已安装的 Android APK 0.1.0 上，拆解参考视频后在命名卡里向后拖终点，圆点和时间会闪，有时跳到 00:01 或 00:04。
+  录屏见 .ai/spec-assets/BUG-2026-12-02-trim-end-scrub-flicker/end-scrub-flicker.mp4。用户确认与是否拖到视频末尾无关。
+  TrimSlider 用触摸的 locationX 除以轨道宽度。圆点和橙色填充是轨道的子视图。向后拖时手指落在圆点上，locationX 相对圆点只有十几像素，被当成接近 0 秒。
+  moveTrimEdge 再把终点钳到起点加 0.8 秒，画面就是 00:01。下一次事件若落在轨道上，又跳回手指的真实位置，于是闪动。
+  修复在 src/domain/clip.ts 的 scrubMsFromPageX：用 pageX 减去轨道在窗口中的横坐标。圆点和填充 pointerEvents 为 none。轨道还没测量到时返回 null，不把这次触摸当成 0 秒。
+  命名卡预览原来高度 96，竖画面在横条里被缩得很小。现为居中容器里的 9:16、高度 220。主播放器没有改。
+modules:
+  - src/components/ClipTrimControls.tsx
+  - src/domain/clip.ts
+repos:
+  - slate
+symbols:
+  - src/domain/clip.ts#scrubMsFromPageX
+  - src/domain/clip.ts#moveTrimEdge
+  - src/components/ClipTrimControls.tsx#ClipTrimControls
+contracts:
+  - 参考镜头仍只存 startMs/endMs，最短 0.8 秒的钳制不变
+tags:
+  - clip-extraction
+  - ClipTrimControls
+  - touch
+authority: draft
+valid_from: 0.1.0
+valid_until: null
+supersedes: []
+refs:
+  - .ai/specs/BUG-2026-12-02-trim-end-scrub-flicker.yaml
+  - .ai/plans/BUG-2026-12-02-trim-end-scrub-flicker.plan.yaml
+evidence:
+  - src/domain/__tests__/clipRange.test.ts：手指在圆点中心得到该时间，轨道宽度为 0 时返回 null；moveTrimEdge 回归仍通过
+  - npx vitest run src/domain/__tests__/clipRange.test.ts：18 passed
+content_hash: sha256:e33495bc567bc98007cf3ebbd47c94ef5a26a06d1b93f3a65d66c9835a8f3796
+scope: single-repo
+provenance:
+  spec_id: BUG-2026-12-02-trim-end-scrub-flicker
+  repo: slate
+  branch: main
+  commit: null
+  target_branch: main
+  merged_to_target: false
+  reviewed_at: null
+  reviewed_by: null
+  confirmation_blocker: 修复还没有提交，不能确认到目标分支。
+value_assessment:
+  schema_version: knowledge-value/v2
+  difficulty: simple
+  dimensions:
+    business_impact:
+      score: 2
+      evidence: 拖终点是拆镜头的主路径，圆点跳回靠前会让截取长度不可控。
+    reuse_scope:
+      score: 2
+      evidence: 同仓以后凡是带圆点子视图的拖动条，都要避开 locationX。
+    technical_novelty:
+      score: 1
+      evidence: 根因是触摸坐标相对的是子视图，不是轨道本身，代码表面上只是一次除法。
+    recurrence_risk:
+      score: 1
+      evidence: 时间轴目前用点击而不是按住拖圆点，相似拖动条以后仍可能再写 locationX。
+    contract_scope:
+      score: 0
+      evidence: 镜头字段和最短时长校验没有变。
+    evidence_quality:
+      score: 1
+      evidence: 有用户录屏和纯函数单测。真机拖动还没在这轮复测。
+    durability:
+      score: 1
+      evidence: 这是当前命名卡的交互事实，不是临时开关。
+    duplication_penalty:
+      score: 0
+      evidence: FEAT-2026-12-02 的工程记录只写了小窗预览，没有写圆点回跳。
+  total: 8
+  mandatory_review: false
+  assessed_at: 2026-12-02T11:35:00.000Z
+  assessed_by: ai
+source:
+  code_note: null
+  self_test: .ai/plans/BUG-2026-12-02-trim-end-scrub-flicker.plan.yaml
+  review: null
+orchestrator_ref: null
+repo_facts: []

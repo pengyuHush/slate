@@ -1,6 +1,38 @@
+---
+schema_version: kdd-knowledge/v1
+id: FEATURE-2026-12-01-shooting-plan-assistant
+title: 成片 Slate 拍摄计划助手
+document_type: feature
+summary: 单机拍摄计划助手。导入参考视频后拆成参考镜头，命名卡里拖起止点，预览为居中 9:16；进度按屏幕坐标计算，避免向后拖时跳回开头。
+repos:
+  - slate
+modules:
+  - app/plan/[planId]/reference/[refId].tsx
+  - src/components/ClipTrimControls.tsx
+symbols:
+  - src/domain/clip.ts#scrubMsFromPageX
+  - src/domain/clip.ts#playbackAfterNaming
+contracts:
+  - 参考镜头仍是源视频上的 startMs/endMs，不重新编码
+tags:
+  - clip-extraction
+  - reference-video
+authority: draft
+valid_from: 0.1.0
+valid_until: null
+supersedes: []
+refs:
+  - .ai/specs/BUG-2026-12-02-trim-end-scrub-flicker.yaml
+  - .ai/knowledge/engineering/BUG-2026-12-02-trim-end-scrub-flicker.yaml
+evidence:
+  - npx vitest run src/domain/__tests__/clipRange.test.ts 18 passed
+content_hash: sha256:d04943db7cba9c039ae89b21d7aeb3e6785c9780b70738294d09a8e6f29a586f
+scope: single-repo
+---
+
 # 成片 · Slate 拍摄计划助手
 
-> 功能技术说明。Spec：`FEAT-2026-12-01-shooting-plan-assistant`。最后更新：2026-12-01。
+> 功能技术说明。Spec：`FEAT-2026-12-01-shooting-plan-assistant`。更新于 2026-12-02，关联 BUG-2026-12-02-trim-end-scrub-flicker。该知识仍是 draft，尚未进入目标分支。
 
 ## 业务目标
 
@@ -31,9 +63,10 @@
    `Documents/Slate/plans/<planId>/references/<refId>.<ext>` → 入库。
 3. **拆参考镜头**：`LoopVideo` 播放（`loopRange=false`），点「标记起点」记录 `markStartMs`，
    点「截取此刻」用 `resolveCutRange` 算区间 → `checkRange` 校验（≥800ms 且不越界）后主视频暂停。
-   新建命名卡可拖起止点，小窗用另一个暂停的 `LoopVideo` 显示正在拖的一端 → 命名+标签 → `store.createClip`。
-   保存后播放头停在本次终点。区间是**元数据**，不裁剪视频。
-   更新于 2026-12-02，关联 FEAT-2026-12-02-clip-cut-pause-and-precise-trim。
+   新建命名卡可拖起止点。拖动时间用 `scrubMsFromPageX`（pageX 减去轨道窗口坐标），圆点不拦截触摸，避免向后拖时跳回开头。
+   截点预览是另一个暂停的 `LoopVideo`，居中 9:16、高度 220，只显示正在拖的一端 → 命名+标签 → `store.createClip`。
+   保存后从本次终点继续播放；取消则保持暂停。区间是**元数据**，不裁剪视频。
+   更新于 2026-12-02，关联 BUG-2026-12-02-trim-end-scrub-flicker。
 4. **汇总镜头**：`select-clips` 多选 → `store.promoteClips` 按 `nextShotIndex` 生成连续 `Shot.index`。
 5. **拍摄**：`shoot/[shotId]` 用 `LoopVideo(startMs,endMs)` 循环参考 → `lib/camera.captureVideo`
    调系统相机 → `storeCapture` 复制到 `shots/<shotId>/<时间戳>.mp4` → `store.addMaterial` 置顶。

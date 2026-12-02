@@ -3,13 +3,13 @@ import { create } from 'zustand';
 import { removePlan, removeReference } from '../domain/cascade';
 import { nextClipOrdinal, checkRange } from '../domain/clip';
 import { newId } from '../domain/ids';
-import { nextShotIndex } from '../domain/shot';
+import { clipAlreadyInPlan, nextShotIndex } from '../domain/shot';
 import { emptyDb, type Clip, type Db, type Id, type Material, type Plan, type ReferenceVideo, type Shot, type Tag } from '../domain/types';
 import { loadDb, saveDb } from '../lib/db';
 import { storeCapture, type CaptureResult } from '../lib/camera';
 import { deletePlanFiles, deleteQuietly, shotDir } from '../lib/fs';
 import { createMaterialThumb, createReferenceThumb } from '../lib/thumbs';
-import { importReferenceFile, type PickedVideo } from '../lib/video';
+import { importReferenceFile, referenceTitleFromFileName, type PickedVideo } from '../lib/video';
 
 const SAVE_DEBOUNCE_MS = 300;
 
@@ -22,7 +22,8 @@ export interface StoreState {
   createPlan: (input: { title: string; episode?: string; description?: string }) => Id;
   updatePlan: (id: Id, patch: Partial<Pick<Plan, 'title' | 'episode' | 'description'>>) => void;
   deletePlan: (id: Id) => Promise<void>;
-  importReference: (planId: Id, video: PickedVideo) => Promise<Id>;
+  importReference: (planId: Id, video: PickedVideo, title?: string) => Promise<Id>;
+  updateReference: (id: Id, title: string) => boolean;
   deleteReference: (id: Id) => Promise<void>;
   createClip: (referenceId: Id, input: { startMs: number; endMs: number; name: string; tagId: Id | null; thumbUri?: string | null }) => Id;
   setClipThumb: (id: Id, thumbUri: string) => void;
@@ -105,7 +106,7 @@ export const useStore = create<StoreState>((set, get) => {
       deletePlanFiles(id);
     },
 
-    importReference: async (planId, video) => {
+    importReference: async (planId, video, title) => {
       const id = newId('ref');
       const stored = await importReferenceFile(planId, id, video);
       const thumb = await createReferenceThumb(planId, id, stored.uri);
@@ -113,7 +114,7 @@ export const useStore = create<StoreState>((set, get) => {
       const reference: ReferenceVideo = {
         id,
         planId,
-        title: video.fileName?.replace(/\.[^.]+$/, '') || '参考视频',
+        title: title?.trim() || referenceTitleFromFileName(video.fileName),
         uri: stored.uri,
         thumbUri: thumb,
         durationMs: video.durationMs,
@@ -124,6 +125,18 @@ export const useStore = create<StoreState>((set, get) => {
       };
       commit((db) => ({ ...db, references: [...db.references, reference] }));
       return id;
+    },
+
+    updateReference: (id, title) => {
+      const next = title.trim();
+      if (!next) return false;
+      const exists = get().db.references.some((reference) => reference.id === id);
+      if (!exists) return false;
+      commit((db) => ({
+        ...db,
+        references: db.references.map((reference) => (reference.id === id ? { ...reference, title: next } : reference)),
+      }));
+      return true;
     },
 
     deleteReference: async (id) => {
@@ -189,7 +202,7 @@ export const useStore = create<StoreState>((set, get) => {
       let index = nextShotIndex(db.shots, planId);
       for (const clipId of clipIds) {
         const clip = db.clips.find((c) => c.id === clipId);
-        if (!clip) {
+        if (!clip || clipAlreadyInPlan([...db.shots, ...created], planId, clip)) {
           skipped += 1;
           continue;
         }
@@ -200,6 +213,7 @@ export const useStore = create<StoreState>((set, get) => {
           name: clip.name,
           tagId: clip.tagId,
           referenceId: clip.referenceId,
+          clipId: clip.id,
           startMs: clip.startMs,
           endMs: clip.endMs,
           createdAt: Date.now(),

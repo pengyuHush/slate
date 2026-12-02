@@ -1,5 +1,30 @@
 import type { Db, Shot } from './types';
 
+export interface ClipIdentity {
+  id: string;
+  referenceId: string;
+  name: string;
+  startMs: number;
+  endMs: number;
+}
+
+/**
+ * 参考镜头是否已经在该计划的镜头清单里。
+ * 新镜头认 clipId；没有 clipId 的旧镜头认同一参考视频上的同名同区间。
+ */
+export function clipAlreadyInPlan(shots: Shot[], planId: string, clip: ClipIdentity): boolean {
+  return shots.some((shot) => {
+    if (shot.planId !== planId) return false;
+    if (shot.clipId) return shot.clipId === clip.id;
+    return (
+      shot.referenceId === clip.referenceId &&
+      shot.name === clip.name &&
+      shot.startMs === clip.startMs &&
+      shot.endMs === clip.endMs
+    );
+  });
+}
+
 /** 下一个镜头序号：max(index)+1，删除后不复用（不变量 1） */
 export function nextShotIndex(shots: Shot[], planId: string): number {
   const own = shots.filter((s) => s.planId === planId);

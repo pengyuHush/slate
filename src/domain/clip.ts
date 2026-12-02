@@ -58,6 +58,22 @@ export function reachedEnd(currentMs: number, endMs: number): boolean {
 export type TrimEdge = 'start' | 'end';
 
 /**
+ * 把手指的屏幕横坐标换成视频时间。
+ * 用轨道在窗口中的起点，不用相对圆点的 locationX，避免向后拖时跳回 0 秒。
+ * 轨道还没测量到时返回 null，不能把这次触摸当成 0 秒。
+ */
+export function scrubMsFromPageX(
+  pageX: number,
+  originX: number,
+  trackWidth: number,
+  durationMs: number,
+): number | null {
+  if (!Number.isFinite(pageX) || !Number.isFinite(originX) || !(trackWidth > 0) || !(durationMs > 0)) return null;
+  const ratio = Math.max(0, Math.min(1, (pageX - originX) / trackWidth));
+  return ratio * durationMs;
+}
+
+/**
  * 拖动截取区间的一端。被拖的那一端停住，另一端不动。
  * 结果不会短于最短时长，也不会超出视频范围。
  */
@@ -79,13 +95,13 @@ export function canResumePlayback(namingOpen: boolean): boolean {
 
 /**
  * 命名结束后的播放头。
- * 保存：停在本次终点，等用户再点播放。
+ * 保存：从本次终点继续自动播放，方便接着截下一段。
  * 取消：保持暂停，播放头留在原地。
  */
 export function playbackAfterNaming(
   action: 'save' | 'cancel',
   endMs: number,
-): { playing: false; seekToMs: number | null } {
-  if (action === 'save') return { playing: false, seekToMs: Math.max(0, Math.round(endMs)) };
+): { playing: boolean; seekToMs: number | null } {
+  if (action === 'save') return { playing: true, seekToMs: Math.max(0, Math.round(endMs)) };
   return { playing: false, seekToMs: null };
 }

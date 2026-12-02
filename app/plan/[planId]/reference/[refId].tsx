@@ -73,12 +73,13 @@ export default function ReferenceBreakdownScreen() {
 
   const holdPlayback = (action: 'save' | 'cancel', endMs: number) => {
     const next = playbackAfterNaming(action, endMs);
-    playerRef.current?.pause();
-    setPlaying(next.playing);
     if (next.seekToMs != null) {
       playerRef.current?.seekTo(next.seekToMs);
       setCurrentMs(next.seekToMs);
     }
+    if (next.playing) playerRef.current?.play();
+    else playerRef.current?.pause();
+    setPlaying(next.playing);
   };
 
   const togglePlay = () => {

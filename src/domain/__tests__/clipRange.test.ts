@@ -4,6 +4,7 @@ import {
   checkRange,
   MIN_CLIP_MS,
   moveTrimEdge,
+  scrubMsFromPageX,
   nextClipOrdinal,
   playbackAfterNaming,
   reachedEnd,
@@ -63,6 +64,23 @@ describe('nextClipOrdinal', () => {
   });
 });
 
+describe('scrubMsFromPageX', () => {
+  it('按轨道窗口坐标换算，手指在圆点中心对应该时间', () => {
+    const originX = 100;
+    const width = 200;
+    const duration = 53000;
+    const atMs = 22000;
+    const thumbCenter = originX + (atMs / duration) * width;
+    expect(scrubMsFromPageX(originX, originX, width, duration)).toBe(0);
+    expect(scrubMsFromPageX(200, originX, width, duration)).toBeCloseTo(26500, 5);
+    expect(scrubMsFromPageX(thumbCenter, originX, width, duration)).toBeCloseTo(atMs, 5);
+  });
+
+  it('轨道还没测量到时不把触摸当成 0 秒', () => {
+    expect(scrubMsFromPageX(120, 0, 0, 53000)).toBeNull();
+  });
+});
+
 describe('moveTrimEdge', () => {
   const range = { startMs: 12000, endMs: 20000 };
 
@@ -84,8 +102,8 @@ describe('moveTrimEdge', () => {
 });
 
 describe('playbackAfterNaming', () => {
-  it('保存后停在本次终点', () => {
-    expect(playbackAfterNaming('save', 20000.4)).toEqual({ playing: false, seekToMs: 20000 });
+  it('保存后从本次终点继续播放', () => {
+    expect(playbackAfterNaming('save', 20000.4)).toEqual({ playing: true, seekToMs: 20000 });
   });
 
   it('取消后不移动播放头', () => {

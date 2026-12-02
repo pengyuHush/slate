@@ -1,0 +1,21 @@
+{
+  "schema_version": "spec-state/v2",
+  "spec_id": "BUG-2026-12-02-trim-end-scrub-flicker",
+  "current_state": "READY_TO_COMMIT",
+  "revision": 2,
+  "updated_at": "2026-12-02T11:38:00.000Z",
+  "history": [
+    {
+      "event": "CLOSURE_READY",
+      "actor": "human",
+      "at": "2026-12-02T11:36:00.000Z",
+      "reason": "澄清问答、设计轮次和笔记都不存在。录屏与规格保留。没有删除任何文件。"
+    },
+    {
+      "event": "READY_TO_COMMIT",
+      "actor": "human",
+      "at": "2026-12-02T11:38:00.000Z",
+      "reason": "用户要求提交并推送当前改动，再生成 APK。"
+    }
+  ]
+}

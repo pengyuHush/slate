@@ -1,0 +1,71 @@
+spec_id: BUG-2026-12-02-trim-end-scrub-flicker
+root_cause: |
+  TrimSlider 用 locationX / 轨道宽度计算时间。向后拖时手指压在圆点子视图上，
+  locationX 变成相对圆点的很小坐标，被当成接近 0 秒；moveTrimEdge 再钳到起点加 0.8 秒，
+  录屏里就是跳到 00:01。下一次事件落在轨道上又跳回手指位置，所以闪动。
+  证据：end-scrub-flicker.mp4 中 00:22→00:01、约 00:26→00:04；ClipTrimControls.tsx 的 onTouchMove 使用 locationX。
+  预览过小是命名卡 preview 高度 96 且横向容器里 9:16 画面被 contain 缩得很小，与取点无关。
+affected_repos:
+  - slate
+affected_modules:
+  - src/components/ClipTrimControls.tsx
+risk:
+  - measureInWindow 在布局完成前为 0，未测量到轨道时不能把触摸当成 0 秒
+  - 起点、终点仍须遵守最短 0.8 秒和视频长度
+  - 不改主播放器尺寸，不改保存后自动播放
+implementation_steps:
+  - slate: 拖动时间改用 pageX 减去轨道在窗口中的横坐标，不再使用相对子视图的 locationX
+  - slate: 圆点和填充不拦截触摸，避免手指压在圆点上时坐标再次变局部
+  - slate: 命名卡截点预览改为居中的 9:16 画面，高度约 220，让正在拖的那一帧能看清
+  - slate: 抽出「屏幕坐标 → 毫秒」纯函数，并用单测锁住「手指在圆点上仍对应圆点当前时间」
+self_test_plan:
+  - 纯函数：轨道起点 pageX=100、宽 200、时长 53000，手指 pageX=100 得到 0；pageX=200 得到约一半时长；pageX 落在圆点中心时得到圆点所在时间，而不是 0
+  - 回归 moveTrimEdge：终点仍不能短于 0.8 秒，不能超出视频
+  - 渲染：命名卡截点预览存在，主播放器布局代码不改
+  - 真机：APK 上向后拖终点，时间不跳回 00:01，预览能看清当前帧
+matched_lessons: []
+status: APPROVED
+decisions:
+  knowledge:
+    schema_version: document-decision/v1
+    spec_id: BUG-2026-12-02-trim-end-scrub-flicker
+    document_type: engineering
+    action: create
+    reason: 价值总分 8，用户选择新建。记录终点拖动回跳的根因和 pageX 取点修复。
+    target: .ai/knowledge/engineering/BUG-2026-12-02-trim-end-scrub-flicker.yaml
+    sources: []
+    evidence:
+      - npx vitest run src/domain/__tests__/clipRange.test.ts 18 passed
+      - 录屏 end-scrub-flicker.mp4
+    decided_by: human
+    decided_at: 2026-12-02T11:35:00.000Z
+    override_reason: null
+  lesson:
+    schema_version: document-decision/v1
+    spec_id: BUG-2026-12-02-trim-end-scrub-flicker
+    document_type: lesson
+    action: create
+    reason: 根因明确，已有四条可执行检查。没有旧 Lesson 覆盖触摸坐标，用户选择新建。
+    target: .ai/knowledge/lessons/LESSON-2026-12-02-slider-locationx-jumps.yaml
+    sources: []
+    evidence:
+      - src/domain/clip.ts#scrubMsFromPageX
+      - src/domain/__tests__/clipRange.test.ts
+    decided_by: human
+    decided_at: 2026-12-02T11:35:00.000Z
+    override_reason: null
+  document:
+    schema_version: document-decision/v1
+    spec_id: BUG-2026-12-02-trim-end-scrub-flicker
+    document_type: feature
+    action: update
+    reason: 功能说明里的截点预览和拖动取点已过时。仓库没有 docs/architecture.md 和 docs/api.md，架构与 API 说明无需新建。
+    target: .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+    sources:
+      - .ai/knowledge/engineering/BUG-2026-12-02-trim-end-scrub-flicker.yaml
+    evidence:
+      - src/domain/clip.ts#scrubMsFromPageX
+      - src/components/ClipTrimControls.tsx 预览高度 220
+    decided_by: human
+    decided_at: 2026-12-02T11:40:00.000Z
+    override_reason: null

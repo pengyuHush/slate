@@ -6,6 +6,7 @@ import { EmptyState } from '../../../src/components/SectionHeader';
 import { PrimaryButton } from '../../../src/components/PrimaryButton';
 import { ScreenShell } from '../../../src/components/ScreenShell';
 import { formatDuration } from '../../../src/domain/format';
+import { clipAlreadyInPlan } from '../../../src/domain/shot';
 import { useStore } from '../../../src/store';
 import { colors, fontSize, radius, space } from '../../../src/theme/design';
 
@@ -31,6 +32,13 @@ export default function SelectClipsScreen() {
   );
 
   const tagById = useMemo(() => new Map(db.tags.map((t) => [t.id, t])), [db.tags]);
+  const addedIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const clip of db.clips) {
+      if (clipAlreadyInPlan(db.shots, planId, clip)) ids.add(clip.id);
+    }
+    return ids;
+  }, [db.clips, db.shots, planId]);
 
   const selectedClips = useMemo(
     () => db.clips.filter((c) => selected.includes(c.id)),
@@ -39,18 +47,21 @@ export default function SelectClipsScreen() {
   const selectedDuration = selectedClips.reduce((sum, c) => sum + (c.endMs - c.startMs), 0);
   const selectedSources = new Set(selectedClips.map((c) => c.referenceId)).size;
 
-  const toggle = (id: string) =>
+  const toggle = (id: string) => {
+    if (addedIds.has(id)) return;
     setSelected((current) => (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]));
+  };
 
   const onAdd = () => {
     if (!selected.length) return;
     const result = promoteClips(planId, selected);
     setSelected([]);
     if (result.added === 0) {
-      Alert.alert('没有加入任何镜头', '所选镜头可能已被删除');
+      Alert.alert('没有加入新镜头', '所选参考镜头已经在镜头清单里');
       return;
     }
-    Alert.alert('已加入计划', `${result.added} 个镜头已汇总到计划的镜头清单`, [
+    const skippedNote = result.skipped > 0 ? `，另有 ${result.skipped} 个已在清单中，未重复添加` : '';
+    Alert.alert('已加入计划', `${result.added} 个镜头已汇总到计划的镜头清单${skippedNote}`, [
       { text: '继续选', onPress: () => undefined },
       { text: '去计划', onPress: () => router.replace(`/plan/${planId}`) },
     ]);
@@ -81,36 +92,43 @@ export default function SelectClipsScreen() {
         {groups.length === 0 ? (
           <EmptyState glyph="✂️" title="还没有可选的参考镜头" hint="先在参考视频里拆出镜头" />
         ) : (
-          groups.map((group) => (
-            <View key={group.reference.id} style={styles.group}>
-              <View style={styles.groupHeader}>
-                <View style={styles.groupThumb} />
-                <Text style={styles.groupName} numberOfLines={1}>
-                  {group.reference.title}
-                </Text>
-                <Text style={styles.groupCount}>{group.clips.length} 个镜头</Text>
+          groups.map((group) => {
+            const addedCount = group.clips.filter((clip) => addedIds.has(clip.id)).length;
+            return (
+              <View key={group.reference.id} style={styles.group}>
+                <View style={styles.groupHeader}>
+                  <View style={styles.groupThumb} />
+                  <Text style={styles.groupName} numberOfLines={1}>
+                    {group.reference.title}
+                  </Text>
+                  <Text style={styles.groupCount}>
+                    {group.clips.length} 个镜头{addedCount > 0 ? ` · ${addedCount} 已加入` : ''}
+                  </Text>
+                </View>
+                <View style={styles.grid}>
+                  {group.clips.map((clip) => {
+                    const tag = clip.tagId ? tagById.get(clip.tagId) : undefined;
+                    const added = addedIds.has(clip.id);
+                    return (
+                      <ClipCard
+                        key={clip.id}
+                        title={clip.name}
+                        source={group.reference.title}
+                        thumbUri={clip.thumbUri ?? null}
+                        durationMs={clip.endMs - clip.startMs}
+                        tagName={tag?.name}
+                        tagColor={tag?.color}
+                        added={added}
+                        selected={!added && selected.includes(clip.id)}
+                        onPress={() => toggle(clip.id)}
+                        width={162}
+                      />
+                    );
+                  })}
+                </View>
               </View>
-              <View style={styles.grid}>
-                {group.clips.map((clip) => {
-                  const tag = clip.tagId ? tagById.get(clip.tagId) : undefined;
-                  return (
-                    <ClipCard
-                      key={clip.id}
-                      title={clip.name}
-                      source={group.reference.title}
-                      thumbUri={clip.thumbUri ?? null}
-                      durationMs={clip.endMs - clip.startMs}
-                      tagName={tag?.name}
-                      tagColor={tag?.color}
-                      selected={selected.includes(clip.id)}
-                      onPress={() => toggle(clip.id)}
-                      width={162}
-                    />
-                  );
-                })}
-              </View>
-            </View>
-          ))
+            );
+          })
         )}
       </ScrollView>
     </ScreenShell>

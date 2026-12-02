@@ -3,11 +3,12 @@ import React, { useMemo, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EmptyState, SectionHeader } from '../../../src/components/SectionHeader';
 import { PrimaryButton } from '../../../src/components/PrimaryButton';
+import { ReferenceNameSheet } from '../../../src/components/ReferenceNameSheet';
 import { ScreenShell } from '../../../src/components/ScreenShell';
 import { TagChip } from '../../../src/components/TagChip';
 import { formatDuration } from '../../../src/domain/format';
 import { nextShootingShot, planShots, planStats, shotMaterialCount } from '../../../src/domain/shot';
-import { pickVideoFromLibrary } from '../../../src/lib/video';
+import { pickVideoFromLibrary, referenceTitleFromFileName, type PickedVideo } from '../../../src/lib/video';
 import { handlePermissionError } from '../../../src/lib/permission-alert';
 import { useStore } from '../../../src/store';
 import { colors, fontSize, radius, space } from '../../../src/theme/design';
@@ -18,8 +19,14 @@ export default function PlanDetailScreen() {
   const planId = params.planId;
   const db = useStore((state) => state.db);
   const importReference = useStore((state) => state.importReference);
+  const updateReference = useStore((state) => state.updateReference);
   const deletePlan = useStore((state) => state.deletePlan);
   const [importing, setImporting] = useState(false);
+  const [naming, setNaming] = useState<
+    | { mode: 'import'; video: PickedVideo; defaultName: string }
+    | { mode: 'edit'; referenceId: string; defaultName: string }
+    | null
+  >(null);
 
   const plan = db.plans.find((p) => p.id === planId);
   const stats = useMemo(() => (plan ? planStats(db, plan.id) : null), [db, plan]);
@@ -37,7 +44,6 @@ export default function PlanDetailScreen() {
   }
 
   const onImport = async () => {
-    setImporting(true);
     try {
       const picked = await pickVideoFromLibrary();
       if (!picked) return;
@@ -45,7 +51,24 @@ export default function PlanDetailScreen() {
         Alert.alert('读取失败', '这个视频没有可用的时长信息，换一个试试');
         return;
       }
-      await importReference(plan.id, picked);
+      setNaming({ mode: 'import', video: picked, defaultName: referenceTitleFromFileName(picked.fileName) });
+    } catch (error) {
+      if (handlePermissionError(error)) return;
+      Alert.alert('导入失败', error instanceof Error ? error.message : '无法打开相册，请重试');
+    }
+  };
+
+  const onSaveName = async (name: string) => {
+    if (!naming) return;
+    if (naming.mode === 'edit') {
+      updateReference(naming.referenceId, name);
+      setNaming(null);
+      return;
+    }
+    setImporting(true);
+    try {
+      await importReference(plan.id, naming.video, name);
+      setNaming(null);
     } catch (error) {
       if (handlePermissionError(error)) return;
       Alert.alert('导入失败', error instanceof Error ? error.message : '无法复制这个视频，请重试');
@@ -132,31 +155,49 @@ export default function PlanDetailScreen() {
             <View style={styles.list}>
               {references.map((reference) => {
                 const clipCount = db.clips.filter((c) => c.referenceId === reference.id).length;
+                const openReference = () => router.push(`/plan/${plan.id}/reference/${reference.id}`);
                 return (
-                  <Pressable
-                    key={reference.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`拆解 ${reference.title}`}
-                    onPress={() => router.push(`/plan/${plan.id}/reference/${reference.id}`)}
-                    style={styles.refRow}
-                  >
-                    <View style={styles.refThumb}>
-                      {reference.thumbUri ? (
-                        <Image source={{ uri: reference.thumbUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-                      ) : null}
-                    </View>
-                    <View style={{ flex: 1, gap: 3 }}>
-                      <Text style={styles.refTitle} numberOfLines={1}>
-                        {reference.title}
-                      </Text>
-                      <Text style={styles.refMeta}>
-                        {formatDuration(reference.durationMs)} · {clipCount} 个镜头
-                      </Text>
-                    </View>
-                    <View style={styles.refPlay}>
+                  <View key={reference.id} style={styles.refRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`拆解 ${reference.title}`}
+                      onPress={openReference}
+                      style={styles.refMain}
+                    >
+                      <View style={styles.refThumb}>
+                        {reference.thumbUri ? (
+                          <Image source={{ uri: reference.thumbUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                        ) : null}
+                      </View>
+                      <View style={{ flex: 1, gap: 3 }}>
+                        <Text style={styles.refTitle} numberOfLines={1}>
+                          {reference.title}
+                        </Text>
+                        <Text style={styles.refMeta}>
+                          {formatDuration(reference.durationMs)} · {clipCount} 个镜头
+                        </Text>
+                      </View>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`修改视频名称 ${reference.title}`}
+                      hitSlop={8}
+                      onPress={() =>
+                        setNaming({ mode: 'edit', referenceId: reference.id, defaultName: reference.title })
+                      }
+                      style={styles.refEdit}
+                    >
+                      <Text style={styles.refEditText}>修改</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`打开 ${reference.title}`}
+                      onPress={openReference}
+                      style={styles.refPlay}
+                    >
                       <Text style={styles.refPlayGlyph}>▶</Text>
-                    </View>
-                  </Pressable>
+                    </Pressable>
+                  </View>
                 );
               })}
             </View>
@@ -210,6 +251,22 @@ export default function PlanDetailScreen() {
           )}
         </View>
       </ScrollView>
+      {naming ? (
+        <ReferenceNameSheet
+          key={naming.mode === 'import' ? naming.video.uri : naming.referenceId}
+          visible
+          heading={naming.mode === 'import' ? '命名参考视频' : '修改视频名称'}
+          defaultName={naming.defaultName}
+          saving={importing}
+          onCancel={() => {
+            if (importing) return;
+            setNaming(null);
+          }}
+          onSave={(name) => {
+            void onSaveName(name);
+          }}
+        />
+      ) : null}
     </ScreenShell>
   );
 }
@@ -243,8 +300,11 @@ const styles = StyleSheet.create({
   divider: { width: StyleSheet.hairlineWidth, height: 26, backgroundColor: colors.border },
   section: { gap: space.md },
   list: { gap: space.sm },
-  refRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.sm },
+  refRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.sm },
+  refMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md },
   refThumb: { width: 52, height: 68, borderRadius: radius.md, backgroundColor: colors.surface2, overflow: 'hidden' },
+  refEdit: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.surface2 },
+  refEditText: { color: colors.textSecondary, fontSize: fontSize.sm, fontWeight: '600' },
   refTitle: { fontSize: fontSize.body, fontWeight: '600', color: colors.textPrimary },
   refMeta: { fontSize: fontSize.xs, color: colors.textSecondary },
   refPlay: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },

@@ -12,6 +12,8 @@ export interface ClipCardProps {
   tagName?: string | null;
   tagColor?: string;
   selected?: boolean;
+  /** 已经在计划镜头清单里，不能再选 */
+  added?: boolean;
   onPress?: () => void;
   width?: number;
 }
@@ -25,22 +27,30 @@ export function ClipCard({
   tagName,
   tagColor = colors.accent,
   selected = false,
+  added = false,
   onPress,
   width = 167,
 }: ClipCardProps) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected }}
-      accessibilityLabel={`${title}，${formatDuration(durationMs)}`}
-      onPress={onPress}
-      style={({ pressed }) => [{ width }, pressed && { opacity: 0.9 }]}
+      accessibilityState={{ selected, disabled: added }}
+      accessibilityLabel={added ? `${title}，已在镜头清单中` : `${title}，${formatDuration(durationMs)}`}
+      disabled={added}
+      onPress={added ? undefined : onPress}
+      style={({ pressed }) => [{ width }, added && styles.added, pressed && !added && { opacity: 0.9 }]}
     >
-      <View style={[styles.thumb, selected && styles.thumbSelected]}>
+      <View style={[styles.thumb, selected && !added && styles.thumbSelected]}>
         {thumbUri ? <Image source={{ uri: thumbUri }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
-        <View style={[styles.check, selected && styles.checkSelected]}>
-          {selected ? <Text style={styles.checkMark}>✓</Text> : null}
-        </View>
+        {added ? (
+          <View style={styles.addedPill}>
+            <Text style={styles.addedText}>已加入</Text>
+          </View>
+        ) : (
+          <View style={[styles.check, selected && styles.checkSelected]}>
+            {selected ? <Text style={styles.checkMark}>✓</Text> : null}
+          </View>
+        )}
         <View style={styles.durationPill}>
           <Text style={styles.durationText}>{formatDuration(durationMs)}</Text>
         </View>
@@ -69,6 +79,17 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   thumbSelected: { borderColor: colors.accent },
+  added: { opacity: 0.55 },
+  addedPill: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radius.sm,
+    backgroundColor: 'rgba(0,0,0,0.72)',
+  },
+  addedText: { fontSize: fontSize.xxs, fontWeight: '600', color: colors.white },
   check: {
     position: 'absolute',
     top: 8,

@@ -31,6 +31,12 @@ function extensionOf(candidate: { fileName?: string | null; mimeType?: string | 
   return byMime ?? 'mp4';
 }
 
+/** 相册文件名去掉扩展名，作为参考视频的默认名称 */
+export function referenceTitleFromFileName(fileName?: string): string {
+  const base = fileName?.replace(/\.[^.]+$/, '').trim();
+  return base || '参考视频';
+}
+
 export function toPickedVideo(asset: ImagePicker.ImagePickerAsset): PickedVideo {
   return {
     uri: asset.uri,

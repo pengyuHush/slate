@@ -51,6 +51,8 @@ export interface Shot {
   name: string;
   tagId: Id | null;
   referenceId: Id;
+  /** 来源参考镜头。同一计划里同一个 clipId 只能进清单一次 */
+  clipId?: Id;
   startMs: number;
   endMs: number;
   note?: string;

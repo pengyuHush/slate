@@ -1,0 +1,91 @@
+schema_version: kdd-knowledge/v1
+id: LESSON-2026-12-02-slider-locationx-jumps
+version: 0.1.0
+title: 拖动条不要用子视图上的 locationX 计算进度
+document_type: lesson
+summary: 父轨道上的圆点会抢走触摸。locationX 这时相对圆点而不是轨道，向后拖会把进度算到接近 0，看起来像闪回起点。
+problem: 命名卡里向后拖终点，进度圆点会闪，并跳到 00:01 或 00:04 这类靠前时间。
+root_cause: TrimSlider 用 locationX / 轨道宽度。圆点是轨道的子视图，向后拖时手指压在圆点上，locationX 只有圆点内部的很小坐标。moveTrimEdge 再把终点钳到最短 0.8 秒。
+prevention: 拖动进度用手指的 pageX 减去轨道在窗口中的起点。圆点和填充不接收触摸。未测量到轨道宽度时不要把这次触摸当成 0 秒。用纯函数锁住「手指在圆点中心仍对应该时间」。
+checklist:
+  - 拖动条是否用 pageX 减去轨道窗口坐标，而不是 locationX？
+  - 圆点、填充等子视图是否 pointerEvents 为 none，避免抢走触摸？
+  - 轨道宽度还是 0 时，是否拒绝这次换算，而不是返回 0 毫秒？
+  - 是否有一条单测：手指落在圆点中心时得到圆点当前时间，而不是 0？
+repos:
+  - slate
+modules:
+  - src/components/ClipTrimControls.tsx
+  - src/domain/clip.ts
+symbols:
+  - src/domain/clip.ts#scrubMsFromPageX
+  - src/components/ClipTrimControls.tsx#ClipTrimControls
+contracts: []
+tags:
+  - touch
+  - slider
+  - clip-extraction
+severity: medium
+scope: single-repo
+authority: draft
+valid_from: 0.1.0
+valid_until: null
+supersedes: []
+refs:
+  - .ai/specs/BUG-2026-12-02-trim-end-scrub-flicker.yaml
+  - .ai/knowledge/engineering/BUG-2026-12-02-trim-end-scrub-flicker.yaml
+evidence:
+  - 录屏 end-scrub-flicker.mp4 中终点从 00:22 跳到 00:01
+  - src/domain/__tests__/clipRange.test.ts 覆盖圆点中心与未测量轨道
+content_hash: sha256:f6ea49f0970973c8f2c6cf1fc7d5c0a2d1f6ce72b855137e2b929161d6dc838d
+spec_id: BUG-2026-12-02-trim-end-scrub-flicker
+provenance:
+  spec_id: BUG-2026-12-02-trim-end-scrub-flicker
+  repo: slate
+  branch: main
+  commit: null
+  target_branch: main
+  merged_to_target: false
+  reviewed_at: null
+  reviewed_by: null
+  confirmation_blocker: 修复还没有提交，不能确认到目标分支。
+value_assessment:
+  schema_version: knowledge-value/v2
+  difficulty: simple
+  dimensions:
+    business_impact:
+      score: 2
+      evidence: 拖终点是拆镜头的主路径，圆点跳回靠前会让截取长度不可控。
+    reuse_scope:
+      score: 2
+      evidence: 同仓以后凡是带圆点子视图的拖动条，都要避开 locationX。
+    technical_novelty:
+      score: 1
+      evidence: 根因是触摸坐标相对的是子视图，不是轨道本身。
+    recurrence_risk:
+      score: 1
+      evidence: 相似拖动条以后仍可能再写 locationX，但这次还没有第二次发生。
+    contract_scope:
+      score: 0
+      evidence: 镜头字段和最短时长校验没有变。
+    evidence_quality:
+      score: 1
+      evidence: 有用户录屏和纯函数单测。
+    durability:
+      score: 1
+      evidence: 预防规则跟当前命名卡的拖动实现绑定，预计这个版本周期内有效。
+    duplication_penalty:
+      score: 0
+      evidence: 已有 Lesson 只覆盖级联删除和产品目录，没有触摸坐标。
+  total: 8
+  mandatory_review: false
+  assessed_at: 2026-12-02T11:35:00.000Z
+  assessed_by: ai
+orchestrator_ref: null
+repo_facts: []
+enforcement: recall
+last_validated_at: 2026-12-02
+hit_count: 0
+last_applied_at: null
+promoted_rule: null
+superseded_by: null

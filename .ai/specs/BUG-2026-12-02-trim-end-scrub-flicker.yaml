@@ -1,0 +1,75 @@
+id: BUG-2026-12-02-trim-end-scrub-flicker
+version:
+  current: 0.1.0
+  target: 0.1.0
+  bump: none
+  source: package.json
+title: 向后拖镜头终点时进度点闪动，命名预览过小
+type: bug
+priority: P1
+status: READY_TO_COMMIT
+tags:
+  - clip-extraction
+  - ClipTrimControls
+  - TrimSlider
+  - moveTrimEdge
+reporter: wupen
+created: 2026-12-02
+difficulty:
+  level: simple
+  decided_by: human
+  reason: 只发生在当前仓命名卡的终点拖动和预览高度，不改镜头数据契约。
+diff_estimate:
+  files: 2
+  lines: 40
+description: |
+  ## 现象
+
+  在已安装的 Android APK 0.1.0 上，拆解参考视频并点「截取此刻」后，命名卡里向后拖「终点」，进度圆点有时会闪，有时会直接跳到靠前的时间。
+  录屏中终点从 00:22 跳到 00:01，之后又从约 00:26 跳到 00:04。起点停在 00:00。
+  用户确认：与是否拖到视频末尾无关，向后拖时就会闪。
+  同一张命名卡里，滑块上方的截点预览只有一小块，观感太小。
+
+  ## 复现
+
+  1. 打开已安装 APK，进入「拆解参考视频」。
+  2. 点「截取此刻」，弹出「命名这个镜头」。
+  3. 按住终点圆点向后拖。
+  4. 圆点与右侧时间会在手指位置和靠前时间之间跳动。
+
+  录屏：.ai/spec-assets/BUG-2026-12-02-trim-end-scrub-flicker/end-scrub-flicker.mp4
+
+  ## 根因
+
+  TrimSlider 用触摸事件的 locationX 除以轨道宽度来算时间。圆点和已选填充是轨道的子视图。
+  向后拖时手指压在圆点上，locationX 变成相对圆点的很小坐标，被当成接近 0 秒。
+  moveTrimEdge 再把终点钳到起点加 0.8 秒，画面上就是 00:01。
+  下一次事件如果落在轨道上，又跳回手指的真实位置，所以看起来在闪。
+  向前拖时手指多半在圆点前方的轨道上，locationX 相对轨道，所以较少出现。
+
+  预览过小不是这个取点错误导致的。当前预览高度是 96，按本次确认只放大命名卡里的这块预览。
+acceptance_criteria:
+  - 向后拖终点时，圆点和时间停在手指对应的位置，不跳回 00:00 附近，也不来回闪。
+  - 向前拖终点、拖起点仍然受最短 0.8 秒和视频长度限制。
+  - 命名卡里滑块上方的截点预览比现在更大，能看清正在拖的那一帧。
+  - 主播放器尺寸不变。取消仍暂停；保存后仍从本次终点继续播放。
+checklist:
+  - 改动是否仅限单仓
+  - 是否触达镜头存储契约
+related:
+  repos:
+    - slate
+  parent_spec: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+target:
+  repo: slate
+  repo_root: D:\slate
+  artifact_root: D:\slate\.ai
+constraints:
+  architecture_consistency:
+    mode: default
+    activated_by: none
+inputs:
+  attachments:
+    - path: .ai/spec-assets/BUG-2026-12-02-trim-end-scrub-flicker/end-scrub-flicker.mp4
+      description: 向后拖终点时圆点跳回靠前时间的录屏
+      source: conversation

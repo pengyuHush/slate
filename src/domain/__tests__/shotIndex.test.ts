@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextShotIndex, nextShootingShot, planStats } from '../shot';
+import { clipAlreadyInPlan, nextShotIndex, nextShootingShot, planStats } from '../shot';
 import { emptyDb, type Db } from '../types';
 
 function seed(): Db {
@@ -14,6 +14,24 @@ function seed(): Db {
   );
   return db;
 }
+
+describe('clipAlreadyInPlan', () => {
+  const clip = { id: 'c1', referenceId: 'r1', name: '镜头 01', startMs: 0, endMs: 1000 };
+
+  it('认 clipId，不认别的计划', () => {
+    const db = seed();
+    db.shots[0] = { ...db.shots[0]!, clipId: 'c1' };
+    expect(clipAlreadyInPlan(db.shots, 'p1', clip)).toBe(true);
+    expect(clipAlreadyInPlan(db.shots, 'p2', clip)).toBe(false);
+  });
+
+  it('旧镜头没有 clipId 时，同名同区间算已加入', () => {
+    const db = seed();
+    db.shots[0] = { ...db.shots[0]!, name: '镜头 01', referenceId: 'r1', startMs: 0, endMs: 1000 };
+    expect(clipAlreadyInPlan(db.shots, 'p1', clip)).toBe(true);
+    expect(clipAlreadyInPlan(db.shots, 'p1', { ...clip, id: 'c2', name: '镜头 02' })).toBe(false);
+  });
+});
 
 describe('nextShotIndex', () => {
   it('从 1 开始', () => {

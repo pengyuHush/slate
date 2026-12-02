@@ -1,0 +1,94 @@
+schema_version: execution/v1
+spec_id: BUG-2026-12-02-trim-end-scrub-flicker
+iterations: []
+decisions:
+  knowledge:
+    schema_version: document-decision/v1
+    spec_id: BUG-2026-12-02-trim-end-scrub-flicker
+    document_type: engineering
+    action: create
+    reason: 价值总分 8，用户选择新建。记录终点拖动回跳的根因和 pageX 取点修复。
+    target: .ai/knowledge/engineering/BUG-2026-12-02-trim-end-scrub-flicker.yaml
+    sources: []
+    evidence:
+      - npx vitest run src/domain/__tests__/clipRange.test.ts 18 passed
+      - 录屏 end-scrub-flicker.mp4
+    decided_by: human
+    decided_at: 2026-12-02T11:35:00.000Z
+    override_reason: null
+  lesson:
+    schema_version: document-decision/v1
+    spec_id: BUG-2026-12-02-trim-end-scrub-flicker
+    document_type: lesson
+    action: create
+    reason: 根因明确，已有四条可执行检查。没有旧 Lesson 覆盖触摸坐标，用户选择新建。
+    target: .ai/knowledge/lessons/LESSON-2026-12-02-slider-locationx-jumps.yaml
+    sources: []
+    evidence:
+      - src/domain/clip.ts#scrubMsFromPageX
+      - src/domain/__tests__/clipRange.test.ts
+    decided_by: human
+    decided_at: 2026-12-02T11:35:00.000Z
+    override_reason: null
+  document:
+    schema_version: document-decision/v1
+    spec_id: BUG-2026-12-02-trim-end-scrub-flicker
+    document_type: feature
+    action: update
+    reason: 功能说明里的截点预览和拖动取点已过时。仓库没有 docs/architecture.md 和 docs/api.md，架构与 API 说明无需新建。
+    target: .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+    sources:
+      - .ai/knowledge/engineering/BUG-2026-12-02-trim-end-scrub-flicker.yaml
+    evidence:
+      - src/domain/clip.ts#scrubMsFromPageX
+      - src/components/ClipTrimControls.tsx 预览高度 220
+    decided_by: human
+    decided_at: 2026-12-02T11:40:00.000Z
+    override_reason: null
+closure:
+  mode: apply
+  delete: []
+  archive: []
+  excluded_from_commit:
+    - .ai/state/sessions/
+    - .ai/state/leases/
+    - .ai/state/locks/
+    - .ai/state/_active.json
+  status: CLOSURE_READY
+commit_finalize:
+  message: |-
+    feat(slate): 让参考视频可改名，并稳住截取终点拖动
+
+    导入后先确认名称，列表也能修改。同一参考镜头不能重复进入清单。保存截取后从终点继续播放。向后拖终点按屏幕坐标计算，避免进度点闪回开头，命名预览放大到能看清的 9:16。
+  diff_fingerprint: sha256:c9f670d2951bcfaee279e313addbc9a3e09597953f1537c96aa8be557ef84ee6
+  included_paths:
+    - .ai/knowledge/engineering/BUG-2026-12-02-trim-end-scrub-flicker.yaml
+    - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+    - .ai/knowledge/lessons/LESSON-2026-12-02-slider-locationx-jumps.yaml
+    - .ai/plans/BUG-2026-12-02-trim-end-scrub-flicker.execution.yaml
+    - .ai/plans/BUG-2026-12-02-trim-end-scrub-flicker.plan.yaml
+    - .ai/spec-assets/BUG-2026-12-02-trim-end-scrub-flicker/end-scrub-flicker.mp4
+    - .ai/specs/BUG-2026-12-02-trim-end-scrub-flicker.yaml
+    - .ai/state/BUG-2026-12-02-trim-end-scrub-flicker.state.json
+    - README.md
+    - app/plan/[planId]/index.tsx
+    - app/plan/[planId]/reference/[refId].tsx
+    - app/plan/[planId]/select-clips.tsx
+    - src/__tests__/screens.rtest.tsx
+    - src/components/ClipCard.tsx
+    - src/components/ClipTrimControls.tsx
+    - src/components/ReferenceNameSheet.tsx
+    - src/domain/__tests__/clipRange.test.ts
+    - src/domain/__tests__/shotIndex.test.ts
+    - src/domain/clip.ts
+    - src/domain/shot.ts
+    - src/domain/types.ts
+    - src/lib/video.ts
+    - src/store/__tests__/store.test.ts
+    - src/store/index.ts
+  excluded_paths:
+    - .ai/state/_active.json
+    - .ai/state/sessions/
+    - .ai/state/leases/
+    - .ai/state/locks/
+  status: valid
