@@ -1,0 +1,35 @@
+schema_version: execution/v1
+spec_id: BUG-2026-12-02-cut-moment-crash
+iterations: []
+decisions:
+  knowledge:
+    schema_version: document-decision/v1
+    spec_id: BUG-2026-12-02-cut-moment-crash
+    document_type: engineering
+    action: create
+    reason: 价值总分 9，用户选择写入工程知识。记录本地视频缓冲顶满 256MB 堆的根因和 LoopVideo 限流。
+    target: .ai/knowledge/engineering/BUG-2026-12-02-cut-moment-crash.yaml
+    sources: []
+    evidence:
+      - adb pid 15508 LoadTask 分配 65548 字节失败
+      - adb pid 23936 第二路播放器创建后进程仍在
+    decided_by: human
+    decided_at: 2026-12-02T12:50:00.000Z
+    override_reason: null
+  lesson:
+    schema_version: document-decision/v1
+    spec_id: BUG-2026-12-02-cut-moment-crash
+    document_type: lesson
+    action: create
+    reason: 根因明确，已有四条可执行检查。没有旧 Lesson 覆盖播放器堆缓冲，用户选择新建。
+    target: .ai/knowledge/lessons/LESSON-2026-12-02-local-player-heap-cap.yaml
+    sources: []
+    evidence:
+      - src/components/LoopVideo.tsx#PLAYER_BUFFER
+      - adb pid 15508 与 pid 23936
+    decided_by: human
+    decided_at: 2026-12-02T12:50:00.000Z
+    override_reason: null
+lesson_eligibility:
+  eligible: true
+  reason: 根因是本地播放默认缓冲约 200MB，checklist 已覆盖字节上限、时间优先开关、多路合计和真机日志。

@@ -1,0 +1,90 @@
+schema_version: kdd-knowledge/v1
+id: LESSON-2026-12-02-local-player-heap-cap
+version: 0.1.0
+title: 本地视频播放器必须限制 Java 堆缓冲
+document_type: lesson
+summary: file 源的 ExoPlayer 默认会把约 200MB 读进 Java 堆。应用堆上限 256MB，再开一路播放器就会在下一次小分配时把进程杀掉。
+problem: 拆解页点「截取此刻」或在堆被顶满后拖时间轴，App 直接回桌面。崩溃栈停在 timeUpdate 或 MediaCodec，堆已经是 254MB/256MB。
+root_cause: Media3 1.9 对 file 本地视频的默认缓冲目标约 200MB，按 64KB 一块放在 Java 堆。LoopVideo 原先不设置 bufferOptions。命名卡再创建一路预览播放器后，下一块 64KB 分配失败。
+prevention: 每一路 expo-video 都要设置 maxBufferBytes，并关闭「为了凑缓冲秒数继续读」。同一屏幕上各路缓冲之和必须低于 256MB 堆上限。不要把 timeUpdate 或解码栈当成根因，先看 LoadTask 是不是在分配 64KB 失败。
+checklist:
+  - 新建或再挂一路播放器时，bufferOptions.maxBufferBytes 是否为明确的正数，而不是 0？
+  - prioritizeTimeOverSizeThreshold 是否为 false，避免为了凑秒数把本地文件继续读进 Java 堆？
+  - 同一屏幕同时存在的播放器，缓冲字节相加是否低于 256MB，并给界面本身留出余量？
+  - 真机打开本地视频并点「截取此刻」后，logcat 是否没有 com.slate.app 的 OutOfMemoryError？
+repos:
+  - slate
+modules:
+  - src/components/LoopVideo.tsx
+symbols:
+  - src/components/LoopVideo.tsx#PLAYER_BUFFER
+  - src/components/LoopVideo.tsx#LoopVideo
+contracts: []
+tags:
+  - exoplayer
+  - oom
+  - clip-extraction
+severity: high
+scope: single-repo
+authority: draft
+valid_from: 0.1.0
+valid_until: null
+supersedes: []
+refs:
+  - .ai/specs/BUG-2026-12-02-cut-moment-crash.yaml
+  - .ai/knowledge/engineering/BUG-2026-12-02-cut-moment-crash.yaml
+evidence:
+  - pid 15508 的 LoadTask 在堆 254MB/256MB 时分配 65548 字节失败
+  - pid 23936 在限制缓冲后创建第二路播放器，进程没有退出
+content_hash: sha256:bb3b52919dccfb04804a7cb27122959f70d6c762c10a5051ff80eeb997e7e80d
+spec_id: BUG-2026-12-02-cut-moment-crash
+provenance:
+  spec_id: BUG-2026-12-02-cut-moment-crash
+  repo: slate
+  branch: main
+  commit: null
+  target_branch: main
+  merged_to_target: false
+  reviewed_at: null
+  reviewed_by: null
+  confirmation_blocker: 修复还没有提交，不能确认到目标分支。
+value_assessment:
+  schema_version: knowledge-value/v2
+  difficulty: simple
+  dimensions:
+    business_impact:
+      score: 2
+      evidence: 点「截取此刻」是拆参考镜头的主路径，进程退出后用户看不到命名卡。
+    reuse_scope:
+      score: 2
+      evidence: 同仓以后凡是再挂一路 expo-video，都要面对同一条 256MB 堆上限。
+    technical_novelty:
+      score: 1
+      evidence: 崩溃堆栈停在 timeUpdate，真正占满堆的是本地播放默认缓冲，不是这次发送事件。
+    recurrence_risk:
+      score: 1
+      evidence: 新增播放器若不设置 maxBufferBytes，仍会走约 200MB 的本地默认缓冲。
+    contract_scope:
+      score: 0
+      evidence: 镜头字段、最短时长和命名卡交互没有变。
+    evidence_quality:
+      score: 1
+      evidence: 有崩溃进程的 adb 日志，以及修复包在同一台手机上的存活记录。
+    durability:
+      score: 2
+      evidence: Media3 1.9 的本地缓冲目标和 Android 256MB 堆上限都是当前运行时的稳定事实。
+    duplication_penalty:
+      score: 0
+      evidence: 已有 Lesson 只覆盖触摸坐标、级联删除和产品目录，没有写播放器堆缓冲。
+  total: 9
+  mandatory_review: false
+  assessed_at: 2026-12-02T12:50:00.000Z
+  assessed_by: ai
+orchestrator_ref: null
+repo_facts: []
+enforcement: rule
+last_validated_at: 2026-12-02
+hit_count: 0
+last_applied_at: null
+promoted_rule: .cursor/rules/local-player-heap-cap.mdc
+superseded_by: null

@@ -1,0 +1,89 @@
+schema_version: kdd-knowledge/v1
+id: BUG-2026-12-02-cut-moment-crash
+spec_id: BUG-2026-12-02-cut-moment-crash
+version: 0.1.0
+title: 点截取此刻闪退，是本地视频缓冲顶满了 256MB 堆
+document_type: engineering
+summary: 拆解页点「截取此刻」会再开一路播放器。Media3 1.9 对 file 本地视频默认把约 200MB 读进 Java 堆，应用堆上限 256MB。第二路再要 64KB 时进程被系统杀掉。拖主时间轴是堆已经满了之后的下一次分配。修复在 LoopVideo 把每路缓冲限制为 32MB、向前 8 秒。
+what_happened: |
+  小米 17 上的 com.slate.app 0.1.0，进入参考视频拆解页后点「截取此刻」直接回桌面，命名卡一帧都看不到。杀掉进程再进，拖主视频下方时间轴也会闪退。
+  adb 崩溃缓冲里全是 java.lang.OutOfMemoryError，Java 堆增长上限 268435456。pid 15508 于 20:36:06 启动、20:36:25 死亡：20:36:10 主播放器 ExoPlayerImpl 初始化，20:36:16 预览播放器再初始化，20:36:17 堆已是 254MB/256MB，GC 几乎收不回，LoadTask 分配 65548 字节失败。20:36:25 主线程发送 timeUpdate 时再次分配失败并退出。
+  Media3 1.9.1 的 DefaultLoadControl 对 file/content 本地源使用本地视频缓冲目标 210239488 字节（约 200MB），按 64KB 一块放在 Java 堆里。expo-video 不设置 bufferOptions 时走这个默认值。两路播放器加起来超过 256MB。
+  修复只在 src/components/LoopVideo.tsx 的 useVideoPlayer 回调里设置 bufferOptions：preferredForwardBufferDuration 8 秒，maxBufferBytes 33554432，prioritizeTimeOverSizeThreshold false，minBufferForPlayback 1。主播放器和命名卡预览都走 LoopVideo。临时崩溃取证已删除。
+  修复包覆盖安装后，pid 23936 从 20:46:38 存活到用户切到后台。20:47:23 第二路播放器创建时进程没有退出。崩溃缓冲为空，没有 OutOfMemoryError，也没有把堆夹到 256MB。
+modules:
+  - src/components/LoopVideo.tsx
+repos:
+  - slate
+symbols:
+  - src/components/LoopVideo.tsx#LoopVideo
+  - src/components/LoopVideo.tsx#PLAYER_BUFFER
+contracts:
+  - 截取区间、命名卡和进度条交互不变
+tags:
+  - clip-extraction
+  - LoopVideo
+  - exoplayer
+  - oom
+authority: draft
+valid_from: 0.1.0
+valid_until: null
+supersedes: []
+refs:
+  - .ai/specs/BUG-2026-12-02-cut-moment-crash.yaml
+  - .ai/plans/BUG-2026-12-02-cut-moment-crash.plan.yaml
+  - .ai/notes/BUG-2026-12-02-cut-moment-crash.note.md
+evidence:
+  - adb pid 15508：LoadTask 分配 65548 字节失败，堆 254MB/256MB
+  - adb pid 23936：第二路 ExoPlayer 创建后进程仍在，崩溃缓冲无 OutOfMemoryError
+  - npx jest --ci -t 参考视频拆解：2 passed
+content_hash: sha256:95407c488d5227ee0266106a1fe22d8be993fd2543d9cac0b533e00381341cb3
+scope: single-repo
+provenance:
+  spec_id: BUG-2026-12-02-cut-moment-crash
+  repo: slate
+  branch: main
+  commit: null
+  target_branch: main
+  merged_to_target: false
+  reviewed_at: null
+  reviewed_by: null
+  confirmation_blocker: 修复还没有提交，不能确认到目标分支。
+value_assessment:
+  schema_version: knowledge-value/v2
+  difficulty: simple
+  dimensions:
+    business_impact:
+      score: 2
+      evidence: 点「截取此刻」是拆参考镜头的主路径，进程退出后用户看不到命名卡。
+    reuse_scope:
+      score: 2
+      evidence: 同仓以后凡是再挂一路 expo-video，都要面对同一条 256MB 堆上限。
+    technical_novelty:
+      score: 1
+      evidence: 崩溃堆栈停在 timeUpdate，真正占满堆的是本地播放默认缓冲，不是这次发送事件。
+    recurrence_risk:
+      score: 1
+      evidence: 新增播放器若不设置 maxBufferBytes，仍会走约 200MB 的本地默认缓冲。
+    contract_scope:
+      score: 0
+      evidence: 镜头字段、最短时长和命名卡交互没有变。
+    evidence_quality:
+      score: 1
+      evidence: 有崩溃进程的 adb 日志，以及修复包在同一台手机上的存活记录。
+    durability:
+      score: 2
+      evidence: Media3 1.9 的本地缓冲目标和 Android 256MB 堆上限都是当前运行时的稳定事实。
+    duplication_penalty:
+      score: 0
+      evidence: 已有工程记录只写了暂停截取和拖动坐标，没有写堆上限。
+  total: 9
+  mandatory_review: false
+  assessed_at: 2026-12-02T12:50:00.000Z
+  assessed_by: ai
+source:
+  code_note: .ai/notes/BUG-2026-12-02-cut-moment-crash.note.md
+  self_test: .ai/plans/BUG-2026-12-02-cut-moment-crash.plan.yaml
+  review: null
+orchestrator_ref: null
+repo_facts: []

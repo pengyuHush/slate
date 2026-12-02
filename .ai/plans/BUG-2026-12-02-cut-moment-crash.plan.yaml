@@ -1,0 +1,22 @@
+spec_id: BUG-2026-12-02-cut-moment-crash
+root_cause: |
+  本地视频走 Media3 1.9 的 file 缓冲。DefaultLoadControl 对本地视频的缓冲目标是 210239488 字节（约 200MB），按 64KB 一块放在 Java 堆里。应用堆上限 256MB。
+  证据（pid 15508，20:36:06 启动，20:36:25 死亡）：20:36:10 主播放器 ExoPlayerImpl 初始化，20:36:16 预览播放器再初始化，20:36:17 堆已是 254MB/256MB，GC 几乎收不回，LoadTask 分配 65548 字节失败。20:36:25 主线程发送 timeUpdate 时再次分配失败并退出。
+  拖主时间轴是同一条上限：堆被第一个播放器顶满后，下一次分配也会把进程打死。
+affected_repos:
+  - slate
+affected_modules:
+  - src/components/LoopVideo.tsx
+risk:
+  - 向前缓冲从默认约 200MB 降到每播放器 32MB、8 秒。本地文件一般仍能连续播放；码率很高时快进后可能多停一下再出画面。
+  - 只改缓冲，不改截取区间、命名卡和进度条交互。
+implementation_steps:
+  - slate: 在 LoopVideo 的 useVideoPlayer 初始化回调里设置 bufferOptions。preferredForwardBufferDuration 为 8 秒，maxBufferBytes 为 33554432，prioritizeTimeOverSizeThreshold 为 false，minBufferForPlayback 为 1。主播放器和预览播放器都走这里，两路合计约 64MB。
+  - slate: 删掉本次排障加的临时取证（src/lib/crash-trace.ts、LoopVideo / ClipTrimControls / Timeline / 拆解页 / app/_layout.tsx 里的写入和启动弹窗）。
+self_test_plan:
+  - 装到同一台小米 17，打开原先会闪退的参考视频，点「截取此刻」。进程不退出，命名卡出现，预览能看到该时刻。
+  - 关掉命名卡，拖主视频下方时间轴。进程不退出，画面跟着跳。
+  - 标记起点、保存、取消仍按原行为工作。
+  - adb 再抓一次：点「截取此刻」之后 logcat 里不再出现 com.slate.app 的 OutOfMemoryError，堆不再被夹到 256MB。
+matched_lessons: []
+status: DONE

@@ -4,6 +4,14 @@ import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { reachedEnd } from '../domain/clip';
 import { colors } from '../theme/design';
 
+/** 每路播放器最多缓冲 32MB、向前 8 秒。本地视频默认会占约 200MB，两路会顶满 256MB 堆。 */
+const PLAYER_BUFFER = {
+  preferredForwardBufferDuration: 8,
+  maxBufferBytes: 33_554_432,
+  prioritizeTimeOverSizeThreshold: false,
+  minBufferForPlayback: 1,
+} as const;
+
 function applySeek(player: VideoPlayer, ms: number): void {
   player.currentTime = Math.max(0, ms) / 1000;
 }
@@ -57,6 +65,7 @@ export function LoopVideo({
   const guardRef = useRef(false);
 
   const player = useVideoPlayer(uri, (p) => {
+    p.bufferOptions = PLAYER_BUFFER;
     p.timeUpdateEventInterval = 0.1;
     p.loop = false;
     p.currentTime = startMs / 1000;

@@ -1,0 +1,64 @@
+id: BUG-2026-12-02-cut-moment-crash
+version:
+  current: 0.1.0
+  target: 0.1.0
+  bump: none
+  source: package.json
+title: 点截取此刻闪退，重启后再拖主时间轴也闪退
+type: bug
+priority: P1
+status: DONE
+tags:
+  - clip-extraction
+  - reference-video
+  - LoopVideo
+reporter: wupen
+created: 2026-12-02
+difficulty:
+  level: simple
+  decided_by: human
+  reason: 只发生在当前仓参考视频拆解页，不改镜头存储契约。
+diff_estimate:
+  files: 2
+  lines: 40
+description: |
+  ## 现象
+
+  在今天安装的 Android APK（D:\slate\dist\app-release.apk，0.1.0）上，进入一个新的参考视频拆解页，点「截取此刻」后 App 直接闪退。
+  用户原话里的「泵快」已更正为崩溃，不是快进。
+  杀掉 App 再进入同一拆解页，拖主视频下方的时间轴，App 再次直接闪退。
+
+  ## 复现
+
+  1. 安装并打开今天打出的 Android APK。
+  2. 进入一个新视频的拆解页。
+  3. 点「截取此刻」，App 闪退。
+  4. 杀掉 App 后再次进入该拆解页。
+  5. 拖主视频下方时间轴，App 闪退。
+
+  知识材料：用户确认暂无录屏或崩溃日志，按现状查。
+
+  ## 根因
+
+  调查中。
+acceptance_criteria:
+  - 拆解页点「截取此刻」不再闪退；区间合法时仍暂停并打开命名卡。
+  - 杀掉 App 再进入同一拆解页，拖主时间轴不再闪退，播放头跟着手指走。
+  - 标记起点、保存镜头、取消命名的既有行为保持不变。
+checklist:
+  - 改动是否仅限单仓
+  - 是否触达镜头存储契约
+related:
+  repos:
+    - slate
+  parent_spec: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+target:
+  repo: slate
+  repo_root: D:\slate
+  artifact_root: D:\slate\.ai
+constraints:
+  architecture_consistency:
+    mode: default
+    activated_by: none
+inputs:
+  attachments: []

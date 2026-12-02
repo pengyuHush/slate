@@ -1,0 +1,26 @@
+---
+description: 本地视频播放器必须限制 Java 堆缓冲，避免再开一路就闪退
+globs: "{src,app}/**/*.tsx"
+alwaysApply: false
+---
+
+# 本地播放器缓冲上限
+
+来源：`LESSON-2026-12-02-local-player-heap-cap`。
+
+Media3 对 `file` 本地视频的默认缓冲约 200MB，放在 Java 堆里。本应用堆上限 256MB。`bufferOptions` 不设置时会走这个默认值。再创建一路播放器，下一次 64KB 分配就会把进程杀掉。崩溃栈经常停在 `timeUpdate` 或解码，那不是根因。
+
+禁止新的 `useVideoPlayer` / `VideoView` 不设 `maxBufferBytes`，或把 `maxBufferBytes` 设为 `0`。
+
+每一路都要写成明确上限，并关掉按时间继续读：
+
+```tsx
+player.bufferOptions = {
+  preferredForwardBufferDuration: 8,
+  maxBufferBytes: 33_554_432,
+  prioritizeTimeOverSizeThreshold: false,
+  minBufferForPlayback: 1,
+};
+```
+
+同一屏幕各路 `maxBufferBytes` 相加必须低于 256MB，并给界面本身留出余量。现有入口是 `src/components/LoopVideo.tsx` 的 `PLAYER_BUFFER`，新播放器优先复用它。

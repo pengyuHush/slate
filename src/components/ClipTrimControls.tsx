@@ -26,7 +26,13 @@ export function ClipTrimControls({ uri, videoDurationMs, range, onChange }: Clip
     <View style={styles.wrap}>
       <View style={styles.previewFrame}>
         <View style={styles.preview} accessibilityLabel="截点预览">
-          <LoopVideo uri={uri} startMs={previewMs} loopRange={false} autoPlay={false} style={StyleSheet.absoluteFill} />
+          <LoopVideo
+            uri={uri}
+            startMs={previewMs}
+            loopRange={false}
+            autoPlay={false}
+            style={StyleSheet.absoluteFill}
+          />
         </View>
       </View>
       <TrimSlider label="起点" ms={range.startMs} durationMs={videoDurationMs} onScrub={(nextMs) => scrub('start', nextMs)} />
