@@ -110,6 +110,7 @@ describe('拍摄计划详情', () => {
     const view = await render(<PlanDetailScreen />);
     expect(view.getByText('厨房快手菜 · 第 3 期')).toBeTruthy();
     expect(view.getByText('抖音原视频')).toBeTruthy();
+    expect(view.getByText('参考镜头清单')).toBeTruthy();
     expect(view.getByText('开场 · 切菜特写')).toBeTruthy();
     expect(view.getByText('开始拍摄')).toBeTruthy();
     expect(view.getByLabelText('修改视频名称 抖音原视频')).toBeTruthy();

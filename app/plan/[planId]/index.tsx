@@ -7,7 +7,7 @@ import { ReferenceNameSheet } from '../../../src/components/ReferenceNameSheet';
 import { ScreenShell } from '../../../src/components/ScreenShell';
 import { TagChip } from '../../../src/components/TagChip';
 import { formatDuration } from '../../../src/domain/format';
-import { nextShootingShot, planShots, planStats, shotMaterialCount } from '../../../src/domain/shot';
+import { nextShootingShot, planShots, planStats, shotCoverUri, shotMaterialCount } from '../../../src/domain/shot';
 import { pickVideoFromLibrary, referenceTitleFromFileName, type PickedVideo } from '../../../src/lib/video';
 import { handlePermissionError } from '../../../src/lib/permission-alert';
 import { useStore } from '../../../src/store';
@@ -103,7 +103,8 @@ export default function PlanDetailScreen() {
   };
 
   return (
-    <ScreenShell
+    <View style={styles.screen}>
+      <ScreenShell
       title="拍摄计划"
       back
       right={
@@ -205,7 +206,7 @@ export default function PlanDetailScreen() {
         </View>
 
         <View style={styles.section}>
-          <SectionHeader title="镜头清单" />
+          <SectionHeader title="参考镜头清单" />
           {shots.length === 0 ? (
             <EmptyState
               glyph="✂️"
@@ -223,6 +224,7 @@ export default function PlanDetailScreen() {
               {shots.map((shot) => {
                 const tag = shot.tagId ? tagById.get(shot.tagId) : undefined;
                 const done = shotMaterialCount(db, shot.id) > 0;
+                const coverUri = shotCoverUri(db.clips, shot);
                 return (
                   <Pressable
                     key={shot.id}
@@ -231,6 +233,11 @@ export default function PlanDetailScreen() {
                     style={styles.shotRow}
                   >
                     <Text style={styles.shotNo}>{String(shot.index).padStart(2, '0')}</Text>
+                    <View style={styles.shotThumb} accessible={false}>
+                      {coverUri ? (
+                        <Image source={{ uri: coverUri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessible={false} />
+                      ) : null}
+                    </View>
                     <View style={{ flex: 1, gap: 5 }}>
                       <Text style={styles.shotName} numberOfLines={1}>
                         {shot.name}
@@ -251,6 +258,7 @@ export default function PlanDetailScreen() {
           )}
         </View>
       </ScrollView>
+      </ScreenShell>
       {naming ? (
         <ReferenceNameSheet
           key={naming.mode === 'import' ? naming.video.uri : naming.referenceId}
@@ -267,7 +275,7 @@ export default function PlanDetailScreen() {
           }}
         />
       ) : null}
-    </ScreenShell>
+    </View>
   );
 }
 
@@ -281,6 +289,7 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1 },
   content: { paddingHorizontal: space.lg, gap: space.xl, paddingBottom: space.xxl },
   moreGlyph: { color: colors.textSecondary, fontSize: 20 },
   titleBlock: { gap: 6 },
@@ -309,8 +318,9 @@ const styles = StyleSheet.create({
   refMeta: { fontSize: fontSize.xs, color: colors.textSecondary },
   refPlay: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },
   refPlayGlyph: { color: colors.accent, fontSize: 11 },
-  shotRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.md },
+  shotRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.sm },
   shotNo: { fontSize: fontSize.body, color: colors.textTertiary, width: 22, fontVariant: ['tabular-nums'] },
+  shotThumb: { width: 52, height: 68, borderRadius: radius.md, backgroundColor: colors.surface2, overflow: 'hidden' },
   shotName: { fontSize: fontSize.body, fontWeight: '600', color: colors.textPrimary },
   doneIcon: { color: colors.success, fontSize: 15 },
   shootBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.accentSoft },

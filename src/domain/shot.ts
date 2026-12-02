@@ -1,4 +1,4 @@
-import type { Db, Shot } from './types';
+import type { Clip, Db, Shot } from './types';
 
 export interface ClipIdentity {
   id: string;
@@ -23,6 +23,23 @@ export function clipAlreadyInPlan(shots: Shot[], planId: string, clip: ClipIdent
       shot.endMs === clip.endMs
     );
   });
+}
+
+/**
+ * 参考镜头清单的封面：来源镜头区间的第一帧。
+ * 新镜头认 clipId；没有 clipId 的旧镜头认同一参考视频上的同名同区间。
+ */
+export function shotCoverUri(clips: Clip[], shot: Shot): string | null {
+  const clip = shot.clipId
+    ? clips.find((item) => item.id === shot.clipId)
+    : clips.find(
+        (item) =>
+          item.referenceId === shot.referenceId &&
+          item.name === shot.name &&
+          item.startMs === shot.startMs &&
+          item.endMs === shot.endMs,
+      );
+  return clip?.thumbUri || null;
 }
 
 /** 下一个镜头序号：max(index)+1，删除后不复用（不变量 1） */

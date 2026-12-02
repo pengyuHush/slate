@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipAlreadyInPlan, nextShotIndex, nextShootingShot, planStats } from '../shot';
+import { clipAlreadyInPlan, nextShotIndex, nextShootingShot, planStats, shotCoverUri } from '../shot';
 import { emptyDb, type Db } from '../types';
 
 function seed(): Db {
@@ -30,6 +30,56 @@ describe('clipAlreadyInPlan', () => {
     db.shots[0] = { ...db.shots[0]!, name: '镜头 01', referenceId: 'r1', startMs: 0, endMs: 1000 };
     expect(clipAlreadyInPlan(db.shots, 'p1', clip)).toBe(true);
     expect(clipAlreadyInPlan(db.shots, 'p1', { ...clip, id: 'c2', name: '镜头 02' })).toBe(false);
+  });
+});
+
+describe('shotCoverUri', () => {
+  const shot = {
+    id: 's1',
+    planId: 'p1',
+    index: 1,
+    name: '镜头 01',
+    tagId: null,
+    referenceId: 'r1',
+    startMs: 0,
+    endMs: 1000,
+    createdAt: 0,
+  };
+
+  it('用 clipId 对应镜头的第一帧', () => {
+    const clips = [
+      {
+        id: 'c1',
+        referenceId: 'r1',
+        name: '镜头 01',
+        startMs: 0,
+        endMs: 1000,
+        tagId: null,
+        thumbUri: 'file:///c1.jpg',
+        createdAt: 0,
+      },
+    ];
+    expect(shotCoverUri(clips, { ...shot, clipId: 'c1' })).toBe('file:///c1.jpg');
+  });
+
+  it('旧镜头没有 clipId 时，用同名同区间的第一帧', () => {
+    const clips = [
+      {
+        id: 'c1',
+        referenceId: 'r1',
+        name: '镜头 01',
+        startMs: 0,
+        endMs: 1000,
+        tagId: null,
+        thumbUri: 'file:///first.jpg',
+        createdAt: 0,
+      },
+    ];
+    expect(shotCoverUri(clips, shot)).toBe('file:///first.jpg');
+  });
+
+  it('对不上来源镜头时没有封面', () => {
+    expect(shotCoverUri([], shot)).toBeNull();
   });
 });
 
