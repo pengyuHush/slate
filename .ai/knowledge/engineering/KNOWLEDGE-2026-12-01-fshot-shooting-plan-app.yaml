@@ -1,0 +1,77 @@
+schema_version: kdd-knowledge/v1
+id: KNOWLEDGE-2026-12-01-fshot-shooting-plan-app
+title: FShot 拍摄计划 App 的关键工程决策
+document_type: engineering
+summary: >-
+  greenfield Expo/RN 单机 App 的可复用结论：参考镜头用元数据区间、只依赖类型声明的流式 ZIP、
+  JSON 快照原子持久化、系统相机往返与 Android pending 补偿、vitest + jest-expo 双测试栈。
+repos:
+  - fshot
+modules:
+  - app/plan
+  - src/domain
+  - src/lib
+  - src/store
+symbols:
+  - removePlan
+  - removeReference
+  - buildExportTree
+  - writeZip
+  - exportPlanToZip
+  - captureVideo
+  - recoverPendingCapture
+contracts:
+  - "Db: schemaVersion 1 快照，plans/references/clips/shots/materials/tags"
+  - "ExportTree: 计划名/序号_镜头名/序号_序号.ext"
+  - "PermissionDeniedError: 相机/相册权限被拒时抛出，取代静默返回 null"
+tags:
+  - expo
+  - react-native
+  - video
+  - file-system
+  - zip
+  - testing
+authority: confirmed
+valid_from: 2026-12-01
+valid_until: null
+supersedes: []
+refs:
+  - .ai/specs/FEAT-2026-12-01-shooting-plan-assistant.yaml
+  - .ai/designs/FEAT-2026-12-01-shooting-plan-assistant/design.md
+  - .ai/notes/FEAT-2026-12-01-shooting-plan-assistant.note.md
+evidence:
+  - "src/lib/__tests__/zip.test.ts: 流式 zip 产物可被 unzipSync 解开，空目录条目保留"
+  - "src/domain/__tests__/cascade.test.ts: 删除计划只清自己的数据（回归）"
+  - "src/__tests__/screens.rtest.tsx: jest-expo 渲染 6 个主屏与 3 个兜底分支"
+content_hash: sha256:4f7c1d9e5a2b8c0d3e6f9a1b4c7d0e3f6a9b2c5d8e1f4a7b0c3d6e9f2a5b8c1d
+spec_id: FEAT-2026-12-01-shooting-plan-assistant
+scope: single-repo
+what_happened: |
+  从空仓库实现了一个 iOS/Android 通用的拍摄辅助 App：导入热点视频 → 按时间点拆参考镜头并打标签 →
+  多选汇总成拍摄计划镜头 → 逐镜头循环播放参考并用系统相机拍摄 → 素材按镜头名归档并打包 zip 导出。
+  实现过程中用测试与自查发现了级联删除的错误谓词、权限静默失败、空标题丢导航等 6 个问题并修复。
+decisions:
+  - id: KD-1
+    decision: 参考镜头存元数据区间（referenceId + startMs + endMs），不物理裁剪
+    rationale: 零转码、秒级生成、可反复微调；播放侧用 expo-video 的 currentTime seek + timeUpdate 守卫实现循环
+    tradeoff: 依赖源视频副本存在；单独导出某段需另行处理
+  - id: KD-2
+    decision: 导出用 fflate 流式 ZIP（store 模式），分块读、分块写
+    rationale: 视频已压缩无需 deflate；避免原生打包库，保住 Expo Go 可用
+    tradeoff: 需自己处理最终 0 字节收尾与空目录条目
+  - id: KD-3
+    decision: 持久化用单个 JSON 快照 + tmp/prev 原子替换 + 300ms debounce
+    rationale: 千级以下数据量，避免 SQLite 迁移成本；prev 提供回退
+    tradeoff: 全量重写；并发写必须串行化
+  - id: KD-4
+    decision: 相机走 expo-image-picker.launchCameraAsync + getPendingResultAsync 补偿 Android 进程回收
+    rationale: iOS 不允许第三方 App 拉起系统相机后取回文件；image-picker 两端都能返回文件
+    tradeoff: 录制中无法叠加提词；厂商相机行为有差异
+  - id: KD-5
+    decision: 测试分两层——vitest 跑纯逻辑（node + 原生模块桩），jest-expo 跑主屏渲染
+    rationale: react-native 的 Flow 语法无法被 esbuild 解析，渲染测试必须走 jest-expo
+    tradeoff: 两套 runner 与两套 mock，需要 npm run test:all 统一入口
+pitfalls:
+  - "删除类操作不要用 every/some 反向谓词判断归属：先收集 id 集合，再过滤"
+  - "弹窗式组件用 useState(props) 初始化时，调用点必须加 key 显式声明重挂载语义"
+  - "expo-video 的 player 在 React Compiler 下视为不可变，写操作要收敛到模块级函数"

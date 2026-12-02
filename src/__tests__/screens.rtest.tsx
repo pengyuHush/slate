@@ -1,0 +1,207 @@
+/**
+ * 主屏渲染冒烟测试（jest-expo + @testing-library/react-native）。
+ * 目的是在真机之前发现「渲染就崩」的问题：hooks 顺序、空数据、缺字段、条件渲染分支。
+ * 不验证像素与交互手势，那些属于真机 Self Test。
+ */
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { render } from '@testing-library/react-native';
+
+import { emptyDb, type Db } from '../domain/types';
+import { useStore } from '../store';
+
+import HomeScreen from '../../app/(tabs)/index';
+import PlanDetailScreen from '../../app/plan/[planId]/index';
+import ReferenceScreen from '../../app/plan/[planId]/reference/[refId]';
+import ShootScreen from '../../app/plan/[planId]/shoot/[shotId]';
+import ArchiveScreen from '../../app/plan/[planId]/archive';
+import SelectClipsScreen from '../../app/plan/[planId]/select-clips';
+import LibraryScreen from '../../app/(tabs)/library';
+import MaterialsScreen from '../../app/(tabs)/materials';
+import MeScreen from '../../app/(tabs)/me';
+
+type RouterMock = { __setParams: (next: Record<string, string>) => void };
+const routerMock = jest.requireMock('expo-router') as RouterMock;
+
+function seed(): Db {
+  const db = emptyDb(0);
+  db.plans.push({ id: 'p1', title: '厨房快手菜 · 第 3 期', episode: '第 3 期', createdAt: 0, updatedAt: 0 });
+  db.references.push({
+    id: 'r1',
+    planId: 'p1',
+    title: '抖音原视频',
+    uri: 'file:///docs/r1.mp4',
+    thumbUri: null,
+    durationMs: 84000,
+    width: 1080,
+    height: 1920,
+    createdAt: 0,
+  });
+  db.clips.push({
+    id: 'c1',
+    referenceId: 'r1',
+    name: '开场 · 切菜特写',
+    startMs: 12000,
+    endMs: 20000,
+    tagId: 'tag-builtin-1',
+    createdAt: 0,
+  });
+  db.shots.push({
+    id: 's1',
+    planId: 'p1',
+    index: 1,
+    name: '开场 · 切菜特写',
+    tagId: 'tag-builtin-1',
+    referenceId: 'r1',
+    startMs: 12000,
+    endMs: 20000,
+    createdAt: 0,
+  });
+  db.materials.push({
+    id: 'm1',
+    shotId: 's1',
+    uri: 'file:///docs/m1.mp4',
+    thumbUri: null,
+    durationMs: 8000,
+    sizeBytes: 1024,
+    favorite: true,
+    createdAt: 0,
+  });
+  return db;
+}
+
+function setDb(db: Db) {
+  useStore.setState({ db, ready: true, saveError: null });
+}
+
+beforeEach(() => {
+  routerMock.__setParams({});
+  setDb(emptyDb(0));
+});
+
+describe('首页', () => {
+  it('空库渲染空态，不崩', async () => {
+    const view = await render(<HomeScreen />);
+    expect(view.getByText('拍摄计划')).toBeTruthy();
+    expect(view.getByText('还没有拍摄计划')).toBeTruthy();
+    expect(view.getAllByText('新建拍摄计划').length).toBeGreaterThan(0);
+  });
+
+  it('有计划时渲染计划名与进度文案', async () => {
+    setDb(seed());
+    const view = await render(<HomeScreen />);
+    expect(view.getAllByText('厨房快手菜 · 第 3 期').length).toBeGreaterThan(0);
+    expect(view.getByText(/1 个镜头 · 已完成/)).toBeTruthy();
+  });
+});
+
+describe('拍摄计划详情', () => {
+  it('渲染统计、参考视频与镜头清单', async () => {
+    setDb(seed());
+    routerMock.__setParams({ planId: 'p1' });
+    const view = await render(<PlanDetailScreen />);
+    expect(view.getByText('厨房快手菜 · 第 3 期')).toBeTruthy();
+    expect(view.getByText('抖音原视频')).toBeTruthy();
+    expect(view.getByText('开场 · 切菜特写')).toBeTruthy();
+    expect(view.getByText('开始拍摄')).toBeTruthy();
+  });
+
+  it('计划不存在时渲染兜底，不崩', async () => {
+    routerMock.__setParams({ planId: 'nope' });
+    const view = await render(<PlanDetailScreen />);
+    expect(view.getByText('计划不存在')).toBeTruthy();
+  });
+});
+
+describe('参考视频拆解', () => {
+  it('渲染镜头数与已拆镜头行', async () => {
+    setDb(seed());
+    routerMock.__setParams({ planId: 'p1', refId: 'r1' });
+    const view = await render(<ReferenceScreen />);
+    expect(view.getByText('已拆出 1 个镜头')).toBeTruthy();
+    expect(view.getByText(/开场 · 切菜特写/)).toBeTruthy();
+    expect(view.getByText(/标记起点/)).toBeTruthy();
+    expect(view.queryByLabelText('截点预览')).toBeNull();
+  });
+
+  it('参考视频不存在时渲染兜底', async () => {
+    routerMock.__setParams({ planId: 'p1', refId: 'nope' });
+    const view = await render(<ReferenceScreen />);
+    expect(view.getByText('参考视频不存在或已被删除')).toBeTruthy();
+  });
+});
+
+describe('选择参考镜头', () => {
+  it('渲染分组与合计条', async () => {
+    setDb(seed());
+    routerMock.__setParams({ planId: 'p1' });
+    const view = await render(<SelectClipsScreen />);
+    expect(view.getByText('已选 0 个镜头')).toBeTruthy();
+    expect(view.getAllByText(/抖音原视频/).length).toBeGreaterThan(0);
+  });
+});
+
+describe('拍摄执行', () => {
+  it('渲染参考循环、录制按钮与该镜头素材', async () => {
+    setDb(seed());
+    routerMock.__setParams({ planId: 'p1', shotId: 's1' });
+    const view = await render(<ShootScreen />);
+    expect(view.getByText(/镜头 01 · 开场 · 切菜特写/)).toBeTruthy();
+    expect(view.getByText('拍摄 · 打开原相机')).toBeTruthy();
+    expect(view.getByText(/素材 01/)).toBeTruthy();
+    expect(view.getByText('下一个')).toBeTruthy();
+  });
+
+  it('镜头不存在时渲染兜底', async () => {
+    routerMock.__setParams({ planId: 'p1', shotId: 'nope' });
+    const view = await render(<ShootScreen />);
+    expect(view.getByText('镜头或参考视频不存在')).toBeTruthy();
+  });
+});
+
+describe('素材归档', () => {
+  it('渲染完成度、统计与文件夹树', async () => {
+    setDb(seed());
+    routerMock.__setParams({ planId: 'p1' });
+    const view = await render(<ArchiveScreen />);
+    expect(view.getByText('1 / 1 个镜头已拍完')).toBeTruthy();
+    expect(view.getByText('本地文件夹')).toBeTruthy();
+    expect(view.getByText('01_开场 · 切菜特写')).toBeTruthy();
+    expect(view.getByText('导出到电脑（zip）')).toBeTruthy();
+  });
+});
+
+describe('底部三个 Tab', () => {
+  it('镜头库渲染参考镜头，并有兜底空态', async () => {
+    setDb(seed());
+    const view = await render(<LibraryScreen />);
+    expect(view.getByText('镜头库')).toBeTruthy();
+    expect(view.getByText('开场 · 切菜特写')).toBeTruthy();
+  });
+
+  it('镜头库无数据时渲染空态', async () => {
+    const view = await render(<LibraryScreen />);
+    expect(view.getByText('还没有参考镜头')).toBeTruthy();
+  });
+
+  it('素材页渲染已拍素材与删除入口', async () => {
+    setDb(seed());
+    const view = await render(<MaterialsScreen />);
+    expect(view.getByText('素材')).toBeTruthy();
+    expect(view.getAllByText(/素材 01/).length).toBeGreaterThan(0);
+    // 删除按钮必须真实存在（之前素材页没传 onDelete，点了没反应）
+    expect(view.getAllByLabelText('删除素材').length).toBeGreaterThan(0);
+  });
+
+  it('素材页无数据时渲染空态', async () => {
+    const view = await render(<MaterialsScreen />);
+    expect(view.getByText('还没有拍过素材')).toBeTruthy();
+  });
+
+  it('我的页渲染存储统计与标签入口', async () => {
+    setDb(seed());
+    const view = await render(<MeScreen />);
+    expect(view.getByText('我的')).toBeTruthy();
+    expect(view.getByText('本地存储')).toBeTruthy();
+    expect(view.getByText('标签管理')).toBeTruthy();
+  });
+});

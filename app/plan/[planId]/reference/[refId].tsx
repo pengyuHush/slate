@@ -1,0 +1,393 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ClipNameSheet } from '../../../../src/components/ClipNameSheet';
+import { LoopVideo, type LoopVideoHandle } from '../../../../src/components/LoopVideo';
+import { PrimaryButton } from '../../../../src/components/PrimaryButton';
+import { ScreenShell } from '../../../../src/components/ScreenShell';
+import { TagChip } from '../../../../src/components/TagChip';
+import { Timeline } from '../../../../src/components/Timeline';
+import {
+  canResumePlayback,
+  checkRange,
+  nextClipOrdinal,
+  playbackAfterNaming,
+  resolveCutRange,
+  type ClipRange,
+  type RangeProblem,
+} from '../../../../src/domain/clip';
+import { createClipThumb } from '../../../../src/lib/thumbs';
+import { formatDuration } from '../../../../src/domain/format';
+import { useStore } from '../../../../src/store';
+import { colors, fontSize, radius, space } from '../../../../src/theme/design';
+
+export default function ReferenceBreakdownScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{ planId: string; refId: string }>();
+  const planId = params.planId;
+  const refId = params.refId;
+
+  const db = useStore((state) => state.db);
+  const createClip = useStore((state) => state.createClip);
+  const updateClip = useStore((state) => state.updateClip);
+  const deleteClip = useStore((state) => state.deleteClip);
+
+  const reference = db.references.find((r) => r.id === refId);
+  const clips = useMemo(
+    () => db.clips.filter((c) => c.referenceId === refId).sort((a, b) => a.startMs - b.startMs),
+    [db.clips, refId],
+  );
+  const tagById = useMemo(() => new Map(db.tags.map((t) => [t.id, t])), [db.tags]);
+
+  const playerRef = useRef<LoopVideoHandle>(null);
+  const [currentMs, setCurrentMs] = useState(0);
+  const [markStartMs, setMarkStartMs] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(true);
+  const [pending, setPending] = useState<ClipRange | null>(null);
+  const [editingClipId, setEditingClipId] = useState<string | null>(null);
+  const [sheetError, setSheetError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const editingClip = editingClipId ? clips.find((c) => c.id === editingClipId) : undefined;
+  const editingOrdinal = editingClip ? clips.findIndex((c) => c.id === editingClip.id) + 1 : 0;
+
+  const lastEndMs = clips.length ? Math.max(...clips.map((c) => c.endMs)) : 0;
+
+  const onTimeUpdate = useCallback(
+    (ms: number) => {
+      if (pending || !playing) return;
+      setCurrentMs(ms);
+    },
+    [pending, playing],
+  );
+
+  if (!reference) {
+    return (
+      <ScreenShell title="拆解参考视频" back>
+        <View style={styles.missing}>
+          <Text style={styles.missingText}>参考视频不存在或已被删除</Text>
+        </View>
+      </ScreenShell>
+    );
+  }
+
+  const holdPlayback = (action: 'save' | 'cancel', endMs: number) => {
+    const next = playbackAfterNaming(action, endMs);
+    playerRef.current?.pause();
+    setPlaying(next.playing);
+    if (next.seekToMs != null) {
+      playerRef.current?.seekTo(next.seekToMs);
+      setCurrentMs(next.seekToMs);
+    }
+  };
+
+  const togglePlay = () => {
+    const player = playerRef.current;
+    if (!player || !canResumePlayback(pending != null)) return;
+    if (playing) player.pause();
+    else player.play();
+    setPlaying(!playing);
+  };
+
+  const onMarkStart = () => {
+    if (pending) return;
+    setMarkStartMs(Math.round(currentMs));
+  };
+
+  const onCut = () => {
+    const range = resolveCutRange(currentMs, markStartMs, lastEndMs);
+    const result = checkRange(range, reference.durationMs);
+    if (!result.ok) {
+      Alert.alert('还不能保存', rangeProblemMessage(result.problem));
+      return;
+    }
+    playerRef.current?.pause();
+    setPlaying(false);
+    setSheetError(null);
+    setPending(range);
+  };
+
+  const ordinal = nextClipOrdinal(db.clips, refId);
+  const draftName = `镜头 ${String(ordinal).padStart(2, '0')}`;
+
+  const onSaveClip = async ({ name, tagId }: { name: string; tagId: string | null }) => {
+    if (!pending || saving) return;
+    const result = checkRange(pending, reference.durationMs);
+    if (!result.ok) {
+      setSheetError(rangeProblemMessage(result.problem));
+      return;
+    }
+    setSaving(true);
+    try {
+      const range = pending;
+      const thumbUri = await createClipThumb(reference.uri, range.startMs);
+      createClip(refId, { startMs: range.startMs, endMs: range.endMs, name, tagId, thumbUri });
+      setMarkStartMs(range.endMs);
+      holdPlayback('save', range.endMs);
+      setPending(null);
+      setSheetError(null);
+    } catch (error) {
+      setSheetError(error instanceof Error ? error.message : '保存失败');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <ScreenShell
+      title="拆解参考视频"
+      back
+      right={
+        <Pressable accessibilityRole="button" accessibilityLabel="完成拆解" onPress={() => router.back()} hitSlop={8}>
+          <Text style={styles.doneText}>完成</Text>
+        </Pressable>
+      }
+    >
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.playerWrap}>
+          <LoopVideo
+            uri={reference.uri}
+            startMs={0}
+            loopRange={false}
+            autoPlay
+            handleRef={playerRef}
+            onTimeUpdate={onTimeUpdate}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={styles.sourceChip}>
+            <Text style={styles.sourceText} numberOfLines={1}>
+              {reference.title} 原视频
+            </Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={playing ? '暂停' : '播放'}
+            accessibilityState={{ disabled: pending != null }}
+            onPress={togglePlay}
+            style={styles.playBtn}
+          >
+            <Text style={styles.playGlyph}>{playing ? '❚❚' : '▶'}</Text>
+          </Pressable>
+          <View style={styles.bottomBar}>
+            <View style={styles.timeRow}>
+              <Text style={styles.timeText}>
+                当前 {formatDuration(currentMs)}
+                {markStartMs != null ? ` · 起点 ${formatDuration(markStartMs)}` : ''}
+              </Text>
+            </View>
+            <Timeline
+              durationMs={reference.durationMs}
+              segments={clips.map((c) => ({ id: c.id, startMs: c.startMs, endMs: c.endMs }))}
+              currentMs={currentMs}
+              markStartMs={markStartMs}
+              onSeek={(ms) => {
+                if (pending) return;
+                playerRef.current?.seekTo(ms);
+                setCurrentMs(ms);
+              }}
+            />
+          </View>
+        </View>
+
+        <View style={styles.cutRow}>
+          <Pressable accessibilityRole="button" onPress={onMarkStart} style={styles.markBtn}>
+            <Text style={styles.markGlyph}>⚑</Text>
+            <Text style={styles.markLabel}>标记起点</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={onCut} style={styles.cutBtn}>
+            <Text style={styles.cutLabel}>
+              截取此刻 {formatDuration(Math.max(0, currentMs - (markStartMs ?? lastEndMs)))}
+            </Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.clipSection}>
+          <View style={styles.clipHeader}>
+            <Text style={styles.clipTitle}>已拆出 {clips.length} 个镜头</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push(`/plan/${planId}/select-clips`)}
+              hitSlop={8}
+            >
+              <Text style={styles.clipAction}>多选汇总</Text>
+            </Pressable>
+          </View>
+
+          {clips.length === 0 ? (
+            <Text style={styles.emptyHint}>播放视频，点「标记起点」，再点「截取此刻」，就能得到一个参考镜头。</Text>
+          ) : (
+            clips.map((clip, index) => {
+              const tag = clip.tagId ? tagById.get(clip.tagId) : undefined;
+              return (
+                <View key={clip.id} style={styles.clipRow}>
+                  <View style={styles.clipThumb}>
+                    {clip.thumbUri ? (
+                      <Image source={{ uri: clip.thumbUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                    ) : null}
+                  </View>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Text style={styles.clipName} numberOfLines={1}>
+                      {String(index + 1).padStart(2, '0')} {clip.name}
+                    </Text>
+                    {tag ? <TagChip name={tag.name} color={tag.color} compact /> : null}
+                  </View>
+                  <Text style={styles.clipDuration}>{formatDuration(clip.endMs - clip.startMs)}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`编辑镜头 ${clip.name}`}
+                    hitSlop={8}
+                    onPress={() => {
+                      setSheetError(null);
+                      setEditingClipId(clip.id);
+                    }}
+                  >
+                    <Text style={styles.clipEdit}>✎</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`删除镜头 ${clip.name}`}
+                    hitSlop={8}
+                    onPress={() =>
+                      Alert.alert('删除镜头？', clip.name, [
+                        { text: '取消', style: 'cancel' },
+                        { text: '删除', style: 'destructive', onPress: () => deleteClip(clip.id) },
+                      ])
+                    }
+                  >
+                    <Text style={styles.clipDelete}>✕</Text>
+                  </Pressable>
+                </View>
+              );
+            })
+          )}
+
+          <PrimaryButton
+            label="加入计划镜头清单"
+            variant="outline"
+            onPress={() => router.push(`/plan/${planId}/select-clips`)}
+          />
+        </View>
+      </ScrollView>
+
+      {pending ? (
+        <ClipNameSheet
+          key="clip-create"
+          visible
+          mode="create"
+          defaultName={draftName}
+          durationMs={pending.endMs - pending.startMs}
+          ordinal={ordinal}
+          tags={db.tags}
+          trim={{
+            uri: reference.uri,
+            videoDurationMs: reference.durationMs,
+            range: pending,
+            onRangeChange: setPending,
+          }}
+          onCancel={() => {
+            if (saving) return;
+            holdPlayback('cancel', pending.endMs);
+            setPending(null);
+            setSheetError(null);
+          }}
+          onSave={(input) => {
+            void onSaveClip(input);
+          }}
+          onManageTags={() => router.push('/tags')}
+          errorMessage={sheetError}
+          saving={saving}
+        />
+      ) : null}
+
+      {editingClip ? (
+        <ClipNameSheet
+          key={editingClip.id}
+          visible
+          mode="edit"
+          defaultName={editingClip.name}
+          defaultTagId={editingClip.tagId}
+          durationMs={editingClip.endMs - editingClip.startMs}
+          ordinal={editingOrdinal}
+          tags={db.tags}
+          onCancel={() => {
+            setEditingClipId(null);
+            setSheetError(null);
+          }}
+          onSave={({ name, tagId }) => {
+            updateClip(editingClip.id, { name: name.trim() || editingClip.name, tagId });
+            setEditingClipId(null);
+            setSheetError(null);
+          }}
+          onManageTags={() => router.push('/tags')}
+          errorMessage={sheetError}
+          saving={saving}
+        />
+      ) : null}
+    </ScreenShell>
+  );
+}
+
+function rangeProblemMessage(problem: RangeProblem | undefined): string {
+  if (problem === 'too-short') return '截取太短了，至少 0.8 秒。先点「标记起点」，播放一段后再截取。';
+  if (problem === 'out-of-bounds') return '这个区间超出了视频范围，请重新标记起点。';
+  return '起点和终点重叠了，先播放一段再截取。';
+}
+
+const styles = StyleSheet.create({
+  content: { paddingBottom: space.xxl },
+  missing: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  missingText: { color: colors.textSecondary },
+  doneText: { color: colors.accent, fontSize: fontSize.lg, fontWeight: '600' },
+  playerWrap: { width: '100%', aspectRatio: 16 / 10 },
+  sourceChip: {
+    position: 'absolute',
+    top: 12,
+    left: space.lg,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    maxWidth: '70%',
+  },
+  sourceText: { color: colors.white, fontSize: fontSize.xs },
+  playBtn: {
+    position: 'absolute',
+    top: '38%',
+    alignSelf: 'center',
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playGlyph: { color: colors.white, fontSize: 16 },
+  bottomBar: { position: 'absolute', left: space.lg, right: space.lg, bottom: 8, gap: 6 },
+  timeRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  timeText: { color: colors.white, fontSize: fontSize.xs, fontVariant: ['tabular-nums'] },
+  cutRow: { flexDirection: 'row', gap: space.sm, paddingHorizontal: space.lg, marginTop: space.lg },
+  markBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 48,
+    paddingHorizontal: space.lg,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+  },
+  markGlyph: { color: colors.textPrimary, fontSize: 13 },
+  markLabel: { color: colors.textPrimary, fontSize: fontSize.body, fontWeight: '600' },
+  cutBtn: { flex: 1, height: 48, borderRadius: radius.md, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  cutLabel: { color: colors.onAccent, fontSize: fontSize.lg, fontWeight: '700' },
+  clipSection: { paddingHorizontal: space.lg, marginTop: space.xl, gap: space.md },
+  clipHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  clipTitle: { fontSize: fontSize.xl, fontWeight: '600', color: colors.textPrimary },
+  clipAction: { fontSize: fontSize.sm, color: colors.accent },
+  emptyHint: { fontSize: fontSize.body, color: colors.textSecondary, lineHeight: 20 },
+  clipRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.sm },
+  clipThumb: { width: 44, height: 58, borderRadius: radius.sm, backgroundColor: colors.surface2, overflow: 'hidden' },
+  clipName: { fontSize: fontSize.body, fontWeight: '600', color: colors.textPrimary },
+  clipDuration: { fontSize: fontSize.xs, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
+  clipEdit: { color: colors.textSecondary, fontSize: 15 },
+  clipDelete: { color: colors.textTertiary, fontSize: 14 },
+});

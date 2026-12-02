@@ -1,0 +1,48 @@
+schema_version: kdd-knowledge/v1
+id: LESSON-2026-12-01-delete-cascade-predicate
+title: 级联删除用 every/some 反向谓词判断归属会删错对象
+document_type: lesson
+summary: >-
+  删除计划时用 !refs.every(r => r.id !== c.referenceId || r.planId !== id) 判断镜头归属，
+  谓词语义正好相反，导致删 A 计划清空了 B 计划的镜头。
+repos:
+  - fshot
+modules:
+  - src/domain/cascade.ts
+  - src/store/index.ts
+symbols:
+  - removePlan
+  - removeReference
+contracts:
+  - "removePlan(db, planId) 返回 { db, removedReferenceIds, removedShotIds }"
+tags:
+  - cascade-delete
+  - data-integrity
+  - store
+authority: confirmed
+valid_from: 2026-12-01
+valid_until: null
+supersedes: []
+refs:
+  - .ai/specs/FEAT-2026-12-01-shooting-plan-assistant.yaml
+  - .ai/notes/FEAT-2026-12-01-shooting-plan-assistant.note.md
+evidence:
+  - "src/domain/__tests__/cascade.test.ts: 回归用例「删 A 计划不能动 B 计划的镜头」"
+  - "修复前 deletePlan 谓词见 .ai/notes 的 B1 记录"
+content_hash: sha256:9a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9
+spec_id: FEAT-2026-12-01-shooting-plan-assistant
+scope: single-repo
+problem: 删除计划 A 后，计划 B 的参考镜头被清空，计划 A 自己的镜头却残留成孤儿记录。
+root_cause: >-
+  用一个「全部引用都不属于本计划」的反向谓词去过滤 clip，但这个谓词在「已经过滤过的引用集合」上求值，
+  同时又在同一对象里改 references，语义与预期相反；而且 shot/clip 的归属本应由 id 集合判断，不该靠对象遍历。
+prevention: >-
+  级联删除一律先算出要删的 id 集合（refIds / shotIds），再用集合过滤所有关联表；
+  把这类逻辑抽成不依赖框架的纯函数，用「删除 A 不影响 B」的回归用例钉住。
+checklist:
+  - 级联删除前是否先收集 id 集合，而不是用 every/some 判断归属？
+  - 是否有一条「删除对象 A 后，对象 B 的数据仍在」的自动化用例？
+  - 关联表（引用、镜头、素材、标签）是否都覆盖到，且 lastShootShotId 这类指针是否清理？
+  - 删除是否同时清理磁盘文件，失败时是否记录残留？
+severity: high
+enforcement: required

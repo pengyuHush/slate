@@ -1,0 +1,258 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useMemo, useState } from 'react';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { EmptyState, SectionHeader } from '../../../src/components/SectionHeader';
+import { PrimaryButton } from '../../../src/components/PrimaryButton';
+import { ScreenShell } from '../../../src/components/ScreenShell';
+import { TagChip } from '../../../src/components/TagChip';
+import { formatDuration } from '../../../src/domain/format';
+import { nextShootingShot, planShots, planStats, shotMaterialCount } from '../../../src/domain/shot';
+import { pickVideoFromLibrary } from '../../../src/lib/video';
+import { handlePermissionError } from '../../../src/lib/permission-alert';
+import { useStore } from '../../../src/store';
+import { colors, fontSize, radius, space } from '../../../src/theme/design';
+
+export default function PlanDetailScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{ planId: string }>();
+  const planId = params.planId;
+  const db = useStore((state) => state.db);
+  const importReference = useStore((state) => state.importReference);
+  const deletePlan = useStore((state) => state.deletePlan);
+  const [importing, setImporting] = useState(false);
+
+  const plan = db.plans.find((p) => p.id === planId);
+  const stats = useMemo(() => (plan ? planStats(db, plan.id) : null), [db, plan]);
+  const shots = useMemo(() => (plan ? planShots(db, plan.id) : []), [db, plan]);
+  const references = useMemo(() => db.references.filter((r) => r.planId === planId), [db.references, planId]);
+  const tagById = useMemo(() => new Map(db.tags.map((t) => [t.id, t])), [db.tags]);
+  const nextShot = plan ? nextShootingShot(db, plan.id) : null;
+
+  if (!plan || !stats) {
+    return (
+      <ScreenShell title="拍摄计划" back>
+        <EmptyState title="计划不存在" hint="它可能已经被删除了" />
+      </ScreenShell>
+    );
+  }
+
+  const onImport = async () => {
+    setImporting(true);
+    try {
+      const picked = await pickVideoFromLibrary();
+      if (!picked) return;
+      if (!picked.durationMs) {
+        Alert.alert('读取失败', '这个视频没有可用的时长信息，换一个试试');
+        return;
+      }
+      await importReference(plan.id, picked);
+    } catch (error) {
+      if (handlePermissionError(error)) return;
+      Alert.alert('导入失败', error instanceof Error ? error.message : '无法复制这个视频，请重试');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const onMore = () => {
+    Alert.alert(plan.title, '选择操作', [
+      { text: '编辑计划', onPress: () => router.push(`/plan/new?id=${plan.id}`) },
+      { text: '素材归档 / 导出', onPress: () => router.push(`/plan/${plan.id}/archive`) },
+      {
+        text: '删除计划',
+        style: 'destructive',
+        onPress: () => {
+          Alert.alert('删除计划？', '会同时删除这个计划下的参考视频副本、镜头和已拍素材，且不可恢复。', [
+            { text: '取消', style: 'cancel' },
+            {
+              text: '删除',
+              style: 'destructive',
+              onPress: async () => {
+                await deletePlan(plan.id);
+                router.replace('/(tabs)');
+              },
+            },
+          ]);
+        },
+      },
+      { text: '取消', style: 'cancel' },
+    ]);
+  };
+
+  return (
+    <ScreenShell
+      title="拍摄计划"
+      back
+      right={
+        <Pressable accessibilityRole="button" accessibilityLabel="更多操作" onPress={onMore} hitSlop={8}>
+          <Text style={styles.moreGlyph}>⋯</Text>
+        </Pressable>
+      }
+      footer={
+        <PrimaryButton
+          label="开始拍摄"
+          onPress={() => {
+            if (nextShot) router.push(`/plan/${plan.id}/shoot/${nextShot.id}`);
+            else if (shots[0]) router.push(`/plan/${plan.id}/shoot/${shots[0].id}`);
+            else Alert.alert('还没有镜头', '先从参考视频里拆出镜头，再开始拍摄');
+          }}
+        />
+      }
+    >
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.titleBlock}>
+          <Text style={styles.eyebrow}>{plan.episode ? `${plan.episode} · 竖版 9:16` : '竖版 9:16'}</Text>
+          <Text style={styles.planTitle}>{plan.title}</Text>
+          {plan.description ? <Text style={styles.planDesc}>{plan.description}</Text> : null}
+        </View>
+
+        <View style={styles.stats}>
+          <Stat value={String(stats.shotCount)} label="镜头" />
+          <View style={styles.divider} />
+          <Stat value={String(stats.referenceCount)} label="参考视频" />
+          <View style={styles.divider} />
+          <Stat value={String(stats.shotDone)} label="已拍" />
+        </View>
+
+        <View style={styles.section}>
+          <SectionHeader
+            title="参考视频"
+            actionLabel={importing ? '导入中…' : '导入视频'}
+            onAction={importing ? undefined : onImport}
+          />
+          {references.length === 0 ? (
+            <EmptyState
+              glyph="🎞"
+              title="还没有参考视频"
+              hint="导入一条热点竖版视频，播放时把它拆成一个个参考镜头"
+              actionLabel={importing ? undefined : '导入视频'}
+              onAction={importing ? undefined : onImport}
+            />
+          ) : (
+            <View style={styles.list}>
+              {references.map((reference) => {
+                const clipCount = db.clips.filter((c) => c.referenceId === reference.id).length;
+                return (
+                  <Pressable
+                    key={reference.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`拆解 ${reference.title}`}
+                    onPress={() => router.push(`/plan/${plan.id}/reference/${reference.id}`)}
+                    style={styles.refRow}
+                  >
+                    <View style={styles.refThumb}>
+                      {reference.thumbUri ? (
+                        <Image source={{ uri: reference.thumbUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                      ) : null}
+                    </View>
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <Text style={styles.refTitle} numberOfLines={1}>
+                        {reference.title}
+                      </Text>
+                      <Text style={styles.refMeta}>
+                        {formatDuration(reference.durationMs)} · {clipCount} 个镜头
+                      </Text>
+                    </View>
+                    <View style={styles.refPlay}>
+                      <Text style={styles.refPlayGlyph}>▶</Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+        </View>
+
+        <View style={styles.section}>
+          <SectionHeader title="镜头清单" />
+          {shots.length === 0 ? (
+            <EmptyState
+              glyph="✂️"
+              title="还没有镜头"
+              hint="去参考视频里标记起点、截取此刻，再把镜头汇总进计划"
+              actionLabel="去拆解参考视频"
+              onAction={() =>
+                references[0]
+                  ? router.push(`/plan/${plan.id}/reference/${references[0].id}`)
+                  : Alert.alert('先导入参考视频', '导入一条视频后才能拆镜头')
+              }
+            />
+          ) : (
+            <View style={styles.list}>
+              {shots.map((shot) => {
+                const tag = shot.tagId ? tagById.get(shot.tagId) : undefined;
+                const done = shotMaterialCount(db, shot.id) > 0;
+                return (
+                  <Pressable
+                    key={shot.id}
+                    accessibilityRole="button"
+                    onPress={() => router.push(`/plan/${plan.id}/shoot/${shot.id}`)}
+                    style={styles.shotRow}
+                  >
+                    <Text style={styles.shotNo}>{String(shot.index).padStart(2, '0')}</Text>
+                    <View style={{ flex: 1, gap: 5 }}>
+                      <Text style={styles.shotName} numberOfLines={1}>
+                        {shot.name}
+                      </Text>
+                      {tag ? <TagChip name={tag.name} color={tag.color} compact /> : null}
+                    </View>
+                    {done ? (
+                      <Text style={styles.doneIcon}>✓</Text>
+                    ) : (
+                      <View style={styles.shootBtn}>
+                        <Text style={styles.shootBtnText}>拍摄</Text>
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+        </View>
+      </ScrollView>
+    </ScreenShell>
+  );
+}
+
+function Stat({ value, label }: { value: string; label: string }) {
+  return (
+    <View style={styles.statItem}>
+      <Text style={styles.statValue}>{value}</Text>
+      <Text style={styles.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { paddingHorizontal: space.lg, gap: space.xl, paddingBottom: space.xxl },
+  moreGlyph: { color: colors.textSecondary, fontSize: 20 },
+  titleBlock: { gap: 6 },
+  eyebrow: { fontSize: fontSize.xs, color: colors.textTertiary },
+  planTitle: { fontSize: fontSize.hero, fontWeight: '700', color: colors.textPrimary, letterSpacing: -0.4 },
+  planDesc: { fontSize: fontSize.body, color: colors.textSecondary, lineHeight: 20 },
+  stats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.xl,
+    paddingVertical: space.md,
+  },
+  statItem: { flex: 1, alignItems: 'center', gap: 2 },
+  statValue: { fontSize: 20, fontWeight: '700', color: colors.textPrimary },
+  statLabel: { fontSize: fontSize.xs, color: colors.textTertiary },
+  divider: { width: StyleSheet.hairlineWidth, height: 26, backgroundColor: colors.border },
+  section: { gap: space.md },
+  list: { gap: space.sm },
+  refRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.sm },
+  refThumb: { width: 52, height: 68, borderRadius: radius.md, backgroundColor: colors.surface2, overflow: 'hidden' },
+  refTitle: { fontSize: fontSize.body, fontWeight: '600', color: colors.textPrimary },
+  refMeta: { fontSize: fontSize.xs, color: colors.textSecondary },
+  refPlay: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },
+  refPlayGlyph: { color: colors.accent, fontSize: 11 },
+  shotRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.md },
+  shotNo: { fontSize: fontSize.body, color: colors.textTertiary, width: 22, fontVariant: ['tabular-nums'] },
+  shotName: { fontSize: fontSize.body, fontWeight: '600', color: colors.textPrimary },
+  doneIcon: { color: colors.success, fontSize: 15 },
+  shootBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.accentSoft },
+  shootBtnText: { color: colors.accent, fontSize: fontSize.sm, fontWeight: '600' },
+});

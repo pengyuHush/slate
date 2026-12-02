@@ -1,0 +1,68 @@
+[
+  {
+    "slug": "01-e2RLo",
+    "id": "e2RLo",
+    "name": "Tag Chip",
+    "file": "D:\\fshot\\.ai\\spec-assets\\FEAT-2026-12-01-shooting-plan-assistant\\ui-design\\frames\\render\\01-e2RLo.html"
+  },
+  {
+    "slug": "02-I0TK6s",
+    "id": "I0TK6s",
+    "name": "Clip Card",
+    "file": "D:\\fshot\\.ai\\spec-assets\\FEAT-2026-12-01-shooting-plan-assistant\\ui-design\\frames\\render\\02-I0TK6s.html"
+  },
+  {
+    "slug": "03-uoIh5",
+    "id": "uoIh5",
+    "name": "Primary Button",
+    "file": "D:\\fshot\\.ai\\spec-assets\\FEAT-2026-12-01-shooting-plan-assistant\\ui-design\\frames\\render\\03-uoIh5.html"
+  },
+  {
+    "slug": "04-V44Nwd",
+    "id": "V44Nwd",
+    "name": "Plan Row",
+    "file": "D:\\fshot\\.ai\\spec-assets\\FEAT-2026-12-01-shooting-plan-assistant\\ui-design\\frames\\render\\04-V44Nwd.html"
+  },
+  {
+    "slug": "05-LNAim",
+    "id": "LNAim",
+    "name": "Material Row",
+    "file": "D:\\fshot\\.ai\\spec-assets\\FEAT-2026-12-01-shooting-plan-assistant\\ui-design\\frames\\render\\05-LNAim.html"
+  },
+  {
+    "slug": "06-I2zIO",
+    "id": "I2zIO",
+    "name": "首页 · 拍摄计划",
+    "file": "D:\\fshot\\.ai\\spec-assets\\FEAT-2026-12-01-shooting-plan-assistant\\ui-design\\frames\\render\\06-I2zIO.html"
+  },
+  {
+    "slug": "07-HUZCI",
+    "id": "HUZCI",
+    "name": "拍摄计划详情",
+    "file": "D:\\fshot\\.ai\\spec-assets\\FEAT-2026-12-01-shooting-plan-assistant\\ui-design\\frames\\render\\07-HUZCI.html"
+  },
+  {
+    "slug": "08-yT7GK",
+    "id": "yT7GK",
+    "name": "参考视频拆解",
+    "file": "D:\\fshot\\.ai\\spec-assets\\FEAT-2026-12-01-shooting-plan-assistant\\ui-design\\frames\\render\\08-yT7GK.html"
+  },
+  {
+    "slug": "09-ZdGus",
+    "id": "ZdGus",
+    "name": "选择参考镜头",
+    "file": "D:\\fshot\\.ai\\spec-assets\\FEAT-2026-12-01-shooting-plan-assistant\\ui-design\\frames\\render\\09-ZdGus.html"
+  },
+  {
+    "slug": "10-wo6mr",
+    "id": "wo6mr",
+    "name": "拍摄执行 · 镜头05",
+    "file": "D:\\fshot\\.ai\\spec-assets\\FEAT-2026-12-01-shooting-plan-assistant\\ui-design\\frames\\render\\10-wo6mr.html"
+  },
+  {
+    "slug": "11-sQSpS",
+    "id": "sQSpS",
+    "name": "拍摄完成 · 导出",
+    "file": "D:\\fshot\\.ai\\spec-assets\\FEAT-2026-12-01-shooting-plan-assistant\\ui-design\\frames\\render\\11-sQSpS.html"
+  }
+]

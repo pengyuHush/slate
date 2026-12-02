@@ -1,0 +1,78 @@
+{
+  "schema_version": "spec-state/v2",
+  "spec_id": "FEAT-2026-12-02-clip-cut-pause-and-precise-trim",
+  "current_state": "READY_TO_COMMIT",
+  "revision": 12,
+  "updated_by_session": "session-f357bad0-004d-413a-8c71-0381a4c7be08",
+  "updated_at": "2026-12-02T09:20:27.447Z",
+  "history": [
+    {
+      "event": "SPEC_CREATED",
+      "actor": "session-f357bad0-004d-413a-8c71-0381a4c7be08",
+      "at": "2026-12-02T09:00:00.000Z",
+      "difficulty": "standard",
+      "parent_spec": "FEAT-2026-12-01-shooting-plan-assistant",
+      "reason": "父规格已是 READY_TO_COMMIT，不能回退；本次改变截取验收，新建独立规格。"
+    },
+    {
+      "event": "SPEC_SUBMITTED_FOR_CLARIFICATION",
+      "actor": "session-f357bad0-004d-413a-8c71-0381a4c7be08",
+      "at": "2026-12-02T08:57:03.456Z"
+    },
+    {
+      "event": "CLARIFICATION_COMPLETED",
+      "actor": "session-f357bad0-004d-413a-8c71-0381a4c7be08",
+      "at": "2026-12-02T09:02:55.403Z"
+    },
+    {
+      "event": "PLAN_WRITTEN",
+      "actor": "session-f357bad0-004d-413a-8c71-0381a4c7be08",
+      "at": "2026-12-02T09:02:55.690Z"
+    },
+    {
+      "event": "PLAN_APPROVED",
+      "actor": "human",
+      "at": "2026-12-02T09:04:23.970Z"
+    },
+    {
+      "event": "CODE_STARTED",
+      "actor": "session-f357bad0-004d-413a-8c71-0381a4c7be08",
+      "at": "2026-12-02T09:04:54.498Z"
+    },
+    {
+      "event": "SELF_TEST_PASS_WITH_WAIVER",
+      "actor": "human",
+      "at": "2026-12-02T09:11:42.996Z"
+    },
+    {
+      "event": "REVIEW_PASSED",
+      "actor": "session-f357bad0-004d-413a-8c71-0381a4c7be08",
+      "at": "2026-12-02T09:14:13.045Z"
+    },
+    {
+      "event": "KNOWLEDGE_CREATED",
+      "actor": "session-f357bad0-004d-413a-8c71-0381a4c7be08",
+      "at": "2026-12-02T09:19:11.861Z"
+    },
+    {
+      "event": "LESSON_CREATED",
+      "actor": "human",
+      "at": "2026-12-02T09:19:12.153Z"
+    },
+    {
+      "event": "DOC_UPDATED",
+      "actor": "session-f357bad0-004d-413a-8c71-0381a4c7be08",
+      "at": "2026-12-02T09:19:12.445Z"
+    },
+    {
+      "event": "CLOSURE_CLEANED",
+      "actor": "session-f357bad0-004d-413a-8c71-0381a4c7be08",
+      "at": "2026-12-02T09:20:26.859Z"
+    },
+    {
+      "event": "CLOSURE_COMPLETED",
+      "actor": "session-f357bad0-004d-413a-8c71-0381a4c7be08",
+      "at": "2026-12-02T09:20:27.447Z"
+    }
+  ]
+}

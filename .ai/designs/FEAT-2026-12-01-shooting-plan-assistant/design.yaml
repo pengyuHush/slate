@@ -1,0 +1,71 @@
+spec_id: FEAT-2026-12-01-shooting-plan-assistant
+version: 0.1.0
+status: DESIGN_APPROVED
+design_doc: .ai/designs/FEAT-2026-12-01-shooting-plan-assistant/design.md
+created_at: 2026-12-01T18:40:00+08:00
+updated_at: 2026-12-01T18:50:00+08:00
+author: lead
+rounds:
+  - round: 1
+    path: .ai/archive/FEAT-2026-12-01-shooting-plan-assistant/design-rounds/round-1.md
+    status: converged
+    decided_at: 2026-12-01T18:50:00+08:00
+approval:
+  decision: APPROVED
+  approver: human
+  approved_at: 2026-12-01T18:55:00+08:00
+  comment: 用户在设计闸门选择「APPROVE 通过」
+requirements_ref:
+  spec: .ai/specs/FEAT-2026-12-01-shooting-plan-assistant.yaml
+  clarification: .ai/clarification/FEAT-2026-12-01-shooting-plan-assistant.context.yaml
+  asset_manifest: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/manifest.yaml
+  ui_design: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/design-spec.md
+key_decisions:
+  - id: D1
+    decision: React Native + Expo SDK 58 + TypeScript
+    rationale: 本机仅有 Node；Expo Go 可零原生环境真机验证
+  - id: D2
+    decision: 参考镜头存元数据区间，不物理裁剪
+    rationale: 零转码、可微调、Expo Go 可用
+  - id: D3
+    decision: JSON 快照持久化（原子替换 + prev 备份）
+    rationale: 数据量小，避免 SQLite 迁移成本
+  - id: D4
+    decision: fflate 流式 ZIP（store 模式）+ expo-sharing
+    rationale: 避免原生模块；内存可控
+  - id: D5
+    decision: 系统相机 launchCameraAsync + getPendingResultAsync 补偿
+    rationale: 用户确认「原相机」；Android 进程回收兜底
+  - id: D6
+    decision: 磁盘按 id 命名，导出与展示层才映射「序号_镜头名」
+    rationale: 改名不进 IO 路径，降低失败面
+adr:
+  - id: ADR-01
+    round: 1
+    title: 删除采用硬删除 + 二次确认
+    decision: 不做回收站，不引入 deletedAt 字段
+    consequence: deletePlan/deleteMaterial 直接删记录与文件；误删不可恢复
+  - id: ADR-02
+    round: 1
+    title: 导出包只含视频与目录结构
+    decision: 不附带 plan.json / 参考清单
+    consequence: buildExportTree 仅产出视频节点；对照信息留在 App 内
+  - id: ADR-03
+    round: 1
+    title: 落盘文件名使用 id
+    decision: 磁盘路径用 planId / shotId / 时间戳命名
+    consequence: 改名不移动文件；「序号_镜头名」只用于导出目录与归档页展示
+  - id: ADR-04
+    round: 1
+    title: 首版镜头素材只支持视频
+    decision: Material 不引入 kind 字段
+    consequence: 只走 mediaTypes:['videos']；照片素材留作扩展点
+open_issues:
+  - 参考镜头最短时长 800ms 与自动编号规则为可调常量，首版按此实现
+  - 导出 > 500MB 只做提示，不设硬上限
+resolved_issues: []
+architecture_consistency:
+  mode: default
+  divergence: none
+spec_synced: true
+spec_sync_note: 评审决议与 Spec acceptance_criteria 不冲突，无需修改 Spec 字段

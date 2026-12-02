@@ -1,0 +1,127 @@
+import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
+import React, { useCallback, useEffect, useImperativeHandle, useRef } from 'react';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
+import { reachedEnd } from '../domain/clip';
+import { colors } from '../theme/design';
+
+function applySeek(player: VideoPlayer, ms: number): void {
+  player.currentTime = Math.max(0, ms) / 1000;
+}
+
+function applyPlay(player: VideoPlayer): void {
+  player.play();
+}
+
+function applyPause(player: VideoPlayer): void {
+  player.pause();
+}
+
+export interface LoopVideoHandle {
+  player: VideoPlayer;
+  seekTo: (ms: number) => void;
+  play: () => void;
+  pause: () => void;
+}
+
+export interface LoopVideoProps {
+  uri: string;
+  /** 循环区间；不传则整段播放 */
+  startMs?: number;
+  endMs?: number;
+  autoPlay?: boolean;
+  contentFit?: 'contain' | 'cover';
+  style?: ViewStyle;
+  onTimeUpdate?: (currentMs: number) => void;
+  handleRef?: React.Ref<LoopVideoHandle>;
+  /** 关闭循环守卫（拆解页需要自由播放） */
+  loopRange?: boolean;
+}
+
+/**
+ * 参考镜头播放器：只播放 [startMs, endMs]，到 endMs 回到 startMs（design.md 6.2）。
+ * 不使用 expo-video 的原生控件，避免与设计稿播放器 UI 冲突。
+ */
+export function LoopVideo({
+  uri,
+  startMs = 0,
+  endMs,
+  autoPlay = true,
+  contentFit = 'contain',
+  style,
+  onTimeUpdate,
+  handleRef,
+  loopRange = true,
+}: LoopVideoProps) {
+  const rangeRef = useRef({ startMs, endMs, loopRange });
+  const timeCallbackRef = useRef(onTimeUpdate);
+  const guardRef = useRef(false);
+
+  const player = useVideoPlayer(uri, (p) => {
+    p.timeUpdateEventInterval = 0.1;
+    p.loop = false;
+    p.currentTime = startMs / 1000;
+    if (autoPlay) p.play();
+  });
+
+  const seek = useCallback(
+    (ms: number) => {
+      applySeek(player, ms);
+    },
+    [player],
+  );
+
+  useImperativeHandle(
+    handleRef,
+    () => ({
+      player,
+      seekTo: seek,
+      play: () => applyPlay(player),
+      pause: () => applyPause(player),
+    }),
+    [player, seek],
+  );
+
+  useEffect(() => {
+    rangeRef.current = { startMs, endMs, loopRange };
+    timeCallbackRef.current = onTimeUpdate;
+  }, [startMs, endMs, loopRange, onTimeUpdate]);
+
+  useEffect(() => {
+    const subscription = player.addListener('timeUpdate', ({ currentTime }) => {
+      const ms = currentTime * 1000;
+      timeCallbackRef.current?.(ms);
+      const { startMs: from, endMs: to, loopRange: looping } = rangeRef.current;
+      if (!looping || to === undefined) return;
+      if (reachedEnd(ms, to) && !guardRef.current) {
+        guardRef.current = true;
+        applySeek(player, from);
+        if (!player.playing) applyPlay(player);
+        setTimeout(() => {
+          guardRef.current = false;
+        }, 150);
+      }
+    });
+    return () => subscription.remove();
+  }, [player]);
+
+  useEffect(() => {
+    seek(startMs);
+    if (autoPlay) applyPlay(player);
+  }, [player, seek, startMs, autoPlay]);
+
+  return (
+    <View style={[styles.wrap, style]}>
+      <VideoView
+        player={player}
+        style={StyleSheet.absoluteFill}
+        nativeControls={false}
+        contentFit={contentFit}
+        pointerEvents="none"
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { backgroundColor: colors.surface2, overflow: 'hidden' },
+});

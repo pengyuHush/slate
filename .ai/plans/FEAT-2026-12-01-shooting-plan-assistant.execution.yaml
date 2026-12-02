@@ -1,0 +1,1763 @@
+schema_version: execution/v1
+spec_id: FEAT-2026-12-01-shooting-plan-assistant
+version: 0.1.0
+iterations:
+  - id: ITER-2026-12-02-009
+    state: ITER_CLOSED
+    title: 增加电脑端 Web 预览能力
+    trigger:
+      source: manual-qa
+      detail: 用户询问能否在电脑上直接模拟 App 打开效果，用于不想每次重装 APK 的快速查看
+    repos:
+      - fshot
+    recalled_lessons: []
+    no_recalled_reason: 与既有 lesson 无关
+    estimated_files: 7
+    blocking_main_spec: false
+    blocking_delivery: false
+    opened_at: 2026-12-02T16:15:00+08:00
+    closed_at: 2026-12-02T16:45:00+08:00
+    red_flags_checked:
+      - 原生不受影响：所有垫片只在 web 平台生效，原生 build 仍成功
+      - 演示数据只在 web 空库时注入，原生端无分支
+    phenomenon: 直接 expo start --web 会白屏，控制台报 expo-file-system is not supported on web
+    root_cause: expo-file-system 不支持 web，而 src/lib/fs.ts 在模块加载时就构造 Directory(Paths.document)
+    fix:
+      - 新增 metro.config.js，仅 web 平台把 expo-file-system / expo-video-thumbnails 解析到本地垫片
+      - 新增 src/lib/web-file-system.ts（localStorage + 内存的假文件系统）、web-video-thumbnails.ts（抽帧直接失败）
+      - 新增 src/lib/web-demo.ts，web 空库时注入 1 计划 / 6 镜头 / 2 素材的演示数据
+      - 新增 app/+html.tsx 预览外壳（深色底、手机宽度）
+      - README 增加「在电脑上预览（Web）」章节，写明局限
+    files:
+      - metro.config.js
+      - src/lib/web-file-system.ts
+      - src/lib/web-video-thumbnails.ts
+      - src/lib/web-demo.ts
+      - app/+html.tsx
+      - app/_layout.tsx
+      - README.md
+      - .gitignore
+    self_test_evidence:
+      - npx expo start --web -> 首页与 /plan/[id] 均可渲染，截图存入 .ai/notes/preview/
+      - npx expo export --platform android -> 原生 bundle 仍成功（垫片不影响原生）
+      - npx tsc --noEmit -> 0 error；npx expo lint -> 0 error
+      - npx vitest run -> 72 tests；npx jest --ci -> 16 render tests
+    lesson_decision: 不新增 lesson
+  - id: ITER-2026-12-02-008
+    state: ITER_CLOSED
+    title: 拍摄后素材入库被抽帧拖慢；拆解页连点保存会生成重复镜头
+    trigger:
+      source: review
+      detail: 自查近几轮改动引入的两个时序问题：addMaterial 先把抽帧 await 完才入库；拆解页保存按钮在抽帧期间仍可连点
+    repos:
+      - fshot
+    recalled_lessons: []
+    no_recalled_reason: 与既有 lesson 无关
+    estimated_files: 3
+    blocking_main_spec: false
+    blocking_delivery: false
+    opened_at: 2026-12-02T14:28:00+08:00
+    closed_at: 2026-12-02T14:37:00+08:00
+    red_flags_checked:
+      - 用户体验：相机返回后素材列表应立即出现新条目
+      - 数据一致性：连点保存会重复插入 clip，需在入口加幂等保护
+    phenomenon: 拍完返回后要等一会儿素材才出现；快速点两次「保存镜头」会出现两个一样的镜头
+    root_cause: addMaterial 里 `await createMaterialThumb(...)` 在 commit 之前，抽帧耗时直接串到 UI 主路径； 拆解页 onSaveClip 是 async，但命名卡按钮没有 saving 态，抽帧期间可以再次触发。
+    fix:
+      - addMaterial 先 commit（thumbUri 为 null），再异步补封面并 setMaterialThumb
+      - 拆解页加 saving 态：保存期间禁用输入与按钮、按钮显示 loading
+      - ClipNameSheet 新增 saving prop
+    files:
+      - src/store/index.ts
+      - app/plan/[planId]/reference/[refId].tsx
+      - src/components/ClipNameSheet.tsx
+    self_test_evidence:
+      - npx vitest run -> 11 files / 72 tests passed
+      - npx jest --ci -> 16 render tests passed
+      - npx tsc --noEmit -> 0 error；npx expo lint -> 0 error
+      - WSL 重新打包 BUILD SUCCESSFUL
+    lesson_decision: 不新增 lesson
+  - id: ITER-2026-12-02-007
+    state: ITER_CLOSED
+    title: 导出 zip 增加「流式不可用」的退化路径
+    trigger:
+      source: review
+      detail: 导出是全链路里唯一没在真机验证过的环节；File.writableStream 在不同平台/版本上可能不可用，一旦抛错整个导出就失败
+    repos:
+      - fshot
+    recalled_lessons: []
+    no_recalled_reason: 与既有 lesson 无关
+    estimated_files: 2
+    blocking_main_spec: false
+    blocking_delivery: false
+    opened_at: 2026-12-02T14:19:00+08:00
+    closed_at: 2026-12-02T14:27:00+08:00
+    red_flags_checked:
+      - 内存：整包写入设 150MB 上限，超过则保留原错误，不冒险
+      - 行为一致：两条路径都要保留目录条目、缺失文件降级为 0 字节
+    phenomenon: 若真机上 writableStream 不可用，点导出只会得到「导出失败」，没有任何可用的降级
+    root_cause: 导出只实现了流式一条路径，没有考虑平台实现差异
+    fix:
+      - writeZip 拆成 writeZipStreaming / writeZipInMemory，外层 try/catch 决定是否退化
+      - 退化前用源文件 size 估算总量，超过 MAX_IN_MEMORY_BYTES（150MB）直接抛原错误
+      - 新增用例：writableStream 抛错时仍产出可解压的 zip，且目录条目保留
+    files:
+      - src/lib/zip.ts
+      - src/lib/__tests__/zip.test.ts
+    self_test_evidence:
+      - npx vitest run -> 10 files / 69 tests passed（zip 4 条，含退化路径）
+      - npx jest --ci -> 16 render tests passed
+      - npx tsc --noEmit -> 0 error；npx expo lint -> 0 error
+      - WSL 重新打包 BUILD SUCCESSFUL
+    lesson_decision: 不新增 lesson
+  - id: ITER-2026-12-02-006
+    state: ITER_CLOSED
+    title: 拍摄素材没有封面，素材列表仍是灰块
+    trigger:
+      source: review
+      detail: 用户上一轮只要了参考视频与参考镜头封面，素材封面当时明确留作后续；本轮补齐，避免素材页与其它页面视觉不一致
+    repos:
+      - fshot
+    recalled_lessons: []
+    no_recalled_reason: 与既有 lesson 无关
+    estimated_files: 4
+    blocking_main_spec: false
+    blocking_delivery: false
+    opened_at: 2026-12-02T14:10:00+08:00
+    closed_at: 2026-12-02T14:18:00+08:00
+    red_flags_checked:
+      - 性能：拍摄后多一次抽帧，放在保存素材之后顺序执行，不阻塞相机返回
+      - 历史数据：启动补齐会遍历素材，顺序执行并跳过已有封面
+    phenomenon: 素材页与拍摄页的素材行只有灰块，与参考视频/镜头封面的观感不一致
+    root_cause: 素材封面未接入；Material.thumbUri 一直为 null
+    fix:
+      - thumbs.ts 增加 createMaterialThumb（取素材视频第 0 帧，文件名用 materialId）
+      - store.addMaterial 保存素材后生成封面；新增 setMaterialThumb action
+      - backfillThumbnails 增加素材分支，启动时补齐历史素材封面
+      - 拍摄页与素材页的素材行传入 thumbUri
+    files:
+      - src/lib/thumbs.ts
+      - src/store/index.ts
+      - app/_layout.tsx
+      - app/plan/[planId]/shoot/[shotId].tsx
+      - app/(tabs)/materials.tsx
+      - src/lib/__tests__/thumbs.test.ts
+    self_test_evidence:
+      - npx vitest run -> 10 files / 68 tests passed（新增素材封面补齐用例）
+      - npx jest --ci -> 16 render tests passed
+      - npx tsc --noEmit -> 0 error；npx expo lint -> 0 error
+      - WSL 重新打包 BUILD SUCCESSFUL
+    lesson_decision: 不新增 lesson
+  - id: ITER-2026-12-02-005
+    state: ITER_CLOSED
+    title: 清理剩余的「能点但没反应」假按钮
+    trigger:
+      source: review
+      detail: 顺着前两轮同类问题做静态审计：扫所有 Pressable，找出绑定了可选 handler 或缺失 handler 的可点元素
+    repos:
+      - fshot
+    recalled_lessons: []
+    no_recalled_reason: 与既有 lesson（级联删除）无关
+    estimated_files: 2
+    blocking_main_spec: false
+    blocking_delivery: false
+    opened_at: 2026-12-02T13:58:00+08:00
+    closed_at: 2026-12-02T14:10:00+08:00
+    red_flags_checked:
+      - 交互一致性：可点元素必须有实际行为或明确禁用态
+      - 无静态审计脚本可复用，本次用文本扫描 + 人工核对
+    phenomenon: 首页「全部 N 个」、导入中的「导入中…」、标签页空输入时的「添加」都能点但无效果
+    root_cause: SectionHeader 只要给了 actionLabel 就渲染 Pressable，没判断 onAction 是否存在； 标签页「添加」按钮没有空输入禁用态。
+    fix:
+      - SectionHeader：有 onAction 才渲染可点按钮，否则只作为状态文案展示
+      - EmptyState：同样要求 actionLabel 与 onAction 同时存在
+      - 标签页「添加」按钮在输入为空时禁用并置灰
+    files:
+      - src/components/SectionHeader.tsx
+      - app/tags.tsx
+    self_test_evidence:
+      - npx tsc --noEmit -> 0 error；npx expo lint -> 0 error
+      - npx vitest run -> 10 files / 67 tests passed
+      - npx jest --ci -> 2 suites / 16 render tests passed
+      - WSL 重新打包 BUILD SUCCESSFUL
+    lesson_decision: 不新增 lesson；写法本身已避免（有 handler 才渲染）
+  - id: ITER-2026-12-02-004
+    state: ITER_CLOSED
+    title: 素材页删除按钮与「我的」导出入口点击无反应
+    trigger:
+      source: manual-qa
+      detail: 顺着「tab 点了没反应」同类问题自查：MaterialRow 无条件渲染收藏/删除按钮，但素材页只传了收藏与播放，删除是 no-op；我的页在没有计划时静默不跳转
+    repos:
+      - fshot
+    recalled_lessons: []
+    no_recalled_reason: 现有 lesson 覆盖级联删除，不涉及 UI 空 handler
+    estimated_files: 4
+    blocking_main_spec: false
+    blocking_delivery: false
+    opened_at: 2026-12-02T13:46:00+08:00
+    closed_at: 2026-12-02T13:58:00+08:00
+    red_flags_checked:
+      - 交互一致性：可点元素必须有实际行为，否则等同于「点了没反应」
+      - 回归覆盖：三个 tab 页面在渲染测试里原本完全没覆盖
+    phenomenon: 素材页点垃圾桶没反应；我的页点「导出与归档」在没有计划时没反应
+    root_cause: MaterialRow 把 onToggleFavorite/onDelete 当必选渲染，未考虑调用方未传 handler 的情况； 我的页取 db.plans[0] 后没有空分支处理。
+    fix:
+      - MaterialRow 只在传入 handler 时渲染对应按钮
+      - 素材页补 onDelete（带二次确认，同时删文件）
+      - 我的页无计划时给出明确提示而不是静默
+      - 新增镜头库 / 素材 / 我的三个 tab 的渲染用例（含空态）
+    files:
+      - src/components/MaterialRow.tsx
+      - app/(tabs)/materials.tsx
+      - app/(tabs)/me.tsx
+      - src/__tests__/screens.rtest.tsx
+    self_test_evidence:
+      - npx jest --ci -> 2 suites / 16 render tests passed（新增 5 条 tab 页面用例）
+      - npx vitest run -> 10 files / 67 tests passed
+      - npx tsc --noEmit -> 0 error；npx expo lint -> 0 error
+      - WSL 重新打包 BUILD SUCCESSFUL
+    lesson_decision: 不新增 lesson；已在组件层用「有 handler 才渲染」的写法避免同类问题
+  - id: ITER-2026-12-02-003
+    state: ITER_CLOSED
+    title: 底部「镜头库 / 素材 / 我的」点击无反应
+    trigger:
+      source: manual-qa
+      detail: 用户真机反馈：底部三个 tab 点了没反应，只有首页可用
+    repos:
+      - fshot
+    recalled_lessons: []
+    no_recalled_reason: 现有 lesson 只覆盖级联删除，与导航无关
+    estimated_files: 2
+    blocking_main_spec: false
+    blocking_delivery: true
+    opened_at: 2026-12-02T09:22:00+08:00
+    closed_at: 2026-12-02T09:35:00+08:00
+    red_flags_checked:
+      - 导航契约：expo-router 自定义 tabBar 的 props 形态属于公共契约，需按版本对齐
+      - 无障碍：TabItem 之前没有 accessible，读屏与测试都无法定位
+    phenomenon: 首页正常，底部「镜头库 / 素材 / 我的」点击无任何跳转
+    root_cause: |
+      expo-router 58 传给自定义 tabBar 的 props 是 { state, descriptors, emitter, navigateToTab, insets }，
+      没有 navigation 对象。上一版用 useNavigation().navigate(route.name) 切换，导航器收不到该 action，
+      静默失败（只在控制台报 unhandled action），所以点击看起来毫无反应。
+    fix:
+      - FloatingTabBar 改收 navigateToTab 并调用 navigateToTab(route.key)
+      - Tabs 的 tabBar 回调透传 props.navigateToTab
+      - TabItem 补 accessible，读屏与 RNTL 都能按 accessibilityLabel 定位
+      - 新增 tabBar.rtest.tsx 回归：四个 tab 都渲染、点非当前 tab 传对 routeKey、点当前 tab 不重复导航
+    files:
+      - app/(tabs)/_layout.tsx
+      - src/components/TabItem.tsx
+      - src/__tests__/tabBar.rtest.tsx
+    self_test_evidence:
+      - npx jest --ci -> 2 suites / 11 render tests passed
+      - npx tsc --noEmit -> 0 error
+      - npx expo lint -> 0 error
+      - WSL 重新打包 BUILD SUCCESSFUL
+    lesson_decision: 不新增 lesson；已在代码注释与回归用例中写明 expo-router tabBar props 契约
+  - id: ITER-2026-12-02-002
+    state: ITER_CLOSED
+    title: 写库每次失败（临时文件名被 move 保护拒绝）+ 参考视频与参考镜头没有封面
+    trigger:
+      source: manual-qa
+      detail: 用户真机安装 APK 后反馈两点：弹出「本地保存失败 Call to function 'FileSystemFile.move' has been rejected / Destination is the source or contains it」；参考视频与镜头列表只有灰块，希望用第一个画面当封面
+    repos:
+      - fshot
+    recalled_lessons:
+      - LESSON-2026-12-01-delete-cascade-predicate
+    estimated_files: 8
+    blocking_main_spec: false
+    blocking_delivery: true
+    opened_at: 2026-12-02T09:03:00+08:00
+    closed_at: 2026-12-02T09:15:00+08:00
+    red_flags_checked:
+      - 数据一致性：写库路径改动，必须保证失败不丢数据 → 保留 prev 备份 + 串行化写入
+      - 契约变更：Clip 新增可选 thumbUri，老数据无该字段时回落占位块
+      - 依赖新增：expo-video-thumbnails 58.0.3（官方 registry 有，npmmirror 缺）
+    phenomenon: 首次写库成功后，之后每次保存都失败并弹「本地保存失败」；参考视频/镜头列表无封面
+    root_cause: |
+      1) 原子写用 tmp 名 `db.json.tmp`，而 expo-file-system 的 move 保护把「目标路径是源路径前缀」
+         判成「目标包含源」直接拒绝，于是 db.json 存在之后的每次保存都抛错；
+      2) db.json.tmp 被做成模块级 File 常量，move 成功后实例 uri 被改写成 db.json，
+         下一次保存会变成「自己移动到自己」；
+      3) 封面从未接入：expo-video-thumbnails 在 npmmirror 缺版本，之前放弃了缩略图。
+    fix:
+      - 临时文件改名 `.db-tmp`（与目标名互不为前缀），并在每次写入时重新构造 File 实例
+      - 新增 expo-video-thumbnails 依赖（从官方 registry 安装）
+      - 新增 src/lib/thumbs.ts：参考视频取第 0 帧、镜头取区间起点帧，失败返回 null 不影响主流程
+      - 导入参考视频与保存镜头时同步生成封面；Clip 增加可选 thumbUri
+      - 启动后台补齐历史数据封面（顺序执行，避免一次性解码过多）
+      - 首页计划行 / 详情参考行 / 拆解镜头行 / 选择镜头卡片接入封面
+    files:
+      - src/lib/fs.ts
+      - src/lib/db.ts
+      - src/lib/thumbs.ts
+      - src/lib/__tests__/atomicWrite.test.ts
+      - src/lib/__tests__/thumbs.test.ts
+      - src/domain/types.ts
+      - src/store/index.ts
+      - app/_layout.tsx
+      - app/(tabs)/index.tsx
+      - app/plan/[planId]/index.tsx
+      - app/plan/[planId]/reference/[refId].tsx
+      - app/plan/[planId]/select-clips.tsx
+    self_test_evidence:
+      - npx tsc --noEmit -> 0 error
+      - npx expo lint -> 0 error 0 warning
+      - npx vitest run -> 10 files / 67 tests passed（新增 3 条原子写回归 + 4 条封面用例）
+      - npx jest --ci -> 10 render tests passed
+      - WSL 重新 prebuild + assembleRelease -> BUILD SUCCESSFUL，APK 签名指纹与上一版一致（可覆盖安装）
+    lesson_decision: 不新增 lesson；写库临时文件名属于实现细节，已由回归用例与代码注释钉住
+  - id: ITER-2026-12-01-001
+    state: ITER_CLOSED
+    title: 参考镜头命名卡默认值依赖挂载时机；store 暴露未使用的 addMaterialFromAssets
+    trigger:
+      source: impact-trace-review
+      detail: TRACE-002（ClipNameSheet 默认值只在 useState 初始化时取，靠条件挂载重建）+ TRACE-004（addMaterialFromAssets 无调用方）
+    repos:
+      - fshot
+    recalled_lessons: []
+    no_recalled_reason: .ai/knowledge/lessons 为空（仓库首次初始化，尚无沉淀）
+    estimated_files: 2
+    blocking_main_spec: false
+    blocking_delivery: false
+    opened_at: 2026-12-01T20:30:00+08:00
+    closed_at: 2026-12-01T20:33:00+08:00
+    red_flags_checked:
+      - 公共契约变更：仅删除无调用方的 store action，未改既有签名
+      - 状态机：不触碰 db schema 与归档结构
+      - 视觉：无样式改动
+    phenomenon: 若命名卡改为常驻挂载，编辑不同镜头会显示上一个镜头的名称与标签；store 暴露与 addMaterial 重叠的死接口
+    root_cause: ClipNameSheet 用 useState(defaultName) 初始化且无 props 同步；拆解页靠卸载重建才能拿到新默认值
+    fix:
+      - 在拆解页两处 ClipNameSheet 上加 key（clip-create / editingClip.id），显式依赖重挂载语义
+      - 从 StoreState 与实现中删除 addMaterialFromAssets
+    files:
+      - app/plan/[planId]/reference/[refId].tsx
+      - src/store/index.ts
+    self_test_evidence:
+      - npx tsc --noEmit -> 0 error
+      - npx expo lint -> 0 error 0 warning
+      - npx vitest run -> 8 files / 57 tests passed
+      - npx jest --ci -> 10 render tests passed（含拆解页渲染）
+    lesson_decision: 不沉淀（局部耦合修正，已有 key 语义在代码注释与本次记录中可查）
+quality:
+  code:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-01-shooting-plan-assistant
+      stage: code
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - .gitignore
+        - app.json
+        - app/
+        - assets/
+        - eslint.config.js
+        - package-lock.json
+        - package.json
+        - src/
+        - tsconfig.json
+        - vitest.config.ts
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - .gitignore
+            - app.json
+            - app/
+            - assets/
+            - eslint.config.js
+            - package-lock.json
+            - package.json
+            - src/
+            - tsconfig.json
+            - vitest.config.ts
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-01-shooting-plan-assistant
+      stage: code
+      adapter_results:
+        - adapter_api: quality-adapter/v1
+          result: not_configured
+          checked_files:
+            - app/
+            - src/
+          checks: []
+          evidence:
+            - npx tsc --noEmit -> 0 error
+            - npx expo lint -> 0 error 0 warning
+            - npx vitest run -> 18 tests passed
+          findings: []
+          commands:
+            - npx tsc --noEmit
+          blockers: []
+          residual_risks:
+            - 平台专项 Adapter 未在 registry 注册，React Native 项目无可用 Adapter
+        - adapter_id: typescript-vue-quality
+          adapter_api: quality-adapter/v1
+          result: not_configured
+          checked_files:
+            - app/
+            - src/
+          checks: []
+          evidence:
+            - npx tsc --noEmit -> 0 error
+          findings: []
+          commands: []
+          blockers: []
+          residual_risks: []
+  self_test:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-01-shooting-plan-assistant
+      stage: self_test
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - .gitignore
+        - app.json
+        - app/
+        - assets/
+        - eslint.config.js
+        - jest.setup.ts
+        - package-lock.json
+        - package.json
+        - src/
+        - tsconfig.json
+        - vitest.config.ts
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - .gitignore
+            - app.json
+            - app/
+            - assets/
+            - eslint.config.js
+            - jest.setup.ts
+            - package-lock.json
+            - package.json
+            - src/
+            - tsconfig.json
+            - vitest.config.ts
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-01-shooting-plan-assistant
+      stage: self_test
+      adapter_results:
+        - adapter_api: quality-adapter/v1
+          result: not_configured
+          checked_files:
+            - app/
+            - src/
+          checks: []
+          evidence:
+            - npx tsc --noEmit -> 0 error
+            - npx expo lint -> 0 error 0 warning
+            - npx vitest run -> 8 files / 57 tests passed
+            - npx jest --ci -> 10 render tests passed
+          findings: []
+          commands: []
+          blockers: []
+          residual_risks:
+            - React Native 项目没有可用的平台专项 Adapter
+  review:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-01-shooting-plan-assistant
+      stage: review
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - .gitignore
+        - app.json
+        - app/(tabs)/_layout.tsx
+        - app/(tabs)/index.tsx
+        - app/(tabs)/library.tsx
+        - app/(tabs)/materials.tsx
+        - app/(tabs)/me.tsx
+        - app/_layout.tsx
+        - app/plan/[planId]/archive.tsx
+        - app/plan/[planId]/index.tsx
+        - app/plan/[planId]/reference/[refId].tsx
+        - app/plan/[planId]/select-clips.tsx
+        - app/plan/[planId]/shoot/[shotId].tsx
+        - app/plan/new.tsx
+        - app/tags.tsx
+        - assets/android-icon-background.png
+        - assets/android-icon-foreground.png
+        - assets/android-icon-monochrome.png
+        - assets/favicon.png
+        - assets/icon.png
+        - assets/splash-icon.png
+        - eslint.config.js
+        - jest.setup.ts
+        - package-lock.json
+        - package.json
+        - src/__tests__/screens.rtest.tsx
+        - src/components/ClipCard.tsx
+        - src/components/ClipNameSheet.tsx
+        - src/components/FolderCard.tsx
+        - src/components/LoopVideo.tsx
+        - src/components/MaterialRow.tsx
+        - src/components/PlanRow.tsx
+        - src/components/PrimaryButton.tsx
+        - src/components/ScreenShell.tsx
+        - src/components/SectionHeader.tsx
+        - src/components/TabItem.tsx
+        - src/components/TagChip.tsx
+        - src/components/Teleprompter.tsx
+        - src/components/Timeline.tsx
+        - src/domain/__tests__/cascade.test.ts
+        - src/domain/__tests__/clipRange.test.ts
+        - src/domain/__tests__/exportTree.test.ts
+        - src/domain/__tests__/shotIndex.test.ts
+        - src/domain/cascade.ts
+        - src/domain/clip.ts
+        - src/domain/exportTree.ts
+        - src/domain/format.ts
+        - src/domain/ids.ts
+        - src/domain/shot.ts
+        - src/domain/types.ts
+        - src/lib/__tests__/export.test.ts
+        - src/lib/__tests__/permissions.test.ts
+        - src/lib/__tests__/zip.test.ts
+        - src/lib/camera.ts
+        - src/lib/db.ts
+        - src/lib/export.ts
+        - src/lib/fs.ts
+        - src/lib/permission-alert.ts
+        - src/lib/permissions.ts
+        - src/lib/video.ts
+        - src/lib/zip.ts
+        - src/store/__tests__/store.test.ts
+        - src/store/index.ts
+        - src/theme/design.ts
+        - tsconfig.json
+        - vitest.config.ts
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - .gitignore
+            - app.json
+            - app/(tabs)/_layout.tsx
+            - app/(tabs)/index.tsx
+            - app/(tabs)/library.tsx
+            - app/(tabs)/materials.tsx
+            - app/(tabs)/me.tsx
+            - app/_layout.tsx
+            - app/plan/[planId]/archive.tsx
+            - app/plan/[planId]/index.tsx
+            - app/plan/[planId]/reference/[refId].tsx
+            - app/plan/[planId]/select-clips.tsx
+            - app/plan/[planId]/shoot/[shotId].tsx
+            - app/plan/new.tsx
+            - app/tags.tsx
+            - assets/android-icon-background.png
+            - assets/android-icon-foreground.png
+            - assets/android-icon-monochrome.png
+            - assets/favicon.png
+            - assets/icon.png
+            - assets/splash-icon.png
+            - eslint.config.js
+            - jest.setup.ts
+            - package-lock.json
+            - package.json
+            - src/__tests__/screens.rtest.tsx
+            - src/components/ClipCard.tsx
+            - src/components/ClipNameSheet.tsx
+            - src/components/FolderCard.tsx
+            - src/components/LoopVideo.tsx
+            - src/components/MaterialRow.tsx
+            - src/components/PlanRow.tsx
+            - src/components/PrimaryButton.tsx
+            - src/components/ScreenShell.tsx
+            - src/components/SectionHeader.tsx
+            - src/components/TabItem.tsx
+            - src/components/TagChip.tsx
+            - src/components/Teleprompter.tsx
+            - src/components/Timeline.tsx
+            - src/domain/__tests__/cascade.test.ts
+            - src/domain/__tests__/clipRange.test.ts
+            - src/domain/__tests__/exportTree.test.ts
+            - src/domain/__tests__/shotIndex.test.ts
+            - src/domain/cascade.ts
+            - src/domain/clip.ts
+            - src/domain/exportTree.ts
+            - src/domain/format.ts
+            - src/domain/ids.ts
+            - src/domain/shot.ts
+            - src/domain/types.ts
+            - src/lib/__tests__/export.test.ts
+            - src/lib/__tests__/permissions.test.ts
+            - src/lib/__tests__/zip.test.ts
+            - src/lib/camera.ts
+            - src/lib/db.ts
+            - src/lib/export.ts
+            - src/lib/fs.ts
+            - src/lib/permission-alert.ts
+            - src/lib/permissions.ts
+            - src/lib/video.ts
+            - src/lib/zip.ts
+            - src/store/__tests__/store.test.ts
+            - src/store/index.ts
+            - src/theme/design.ts
+            - tsconfig.json
+            - vitest.config.ts
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-01-shooting-plan-assistant
+      stage: review
+      adapter_results:
+        - adapter_api: quality-adapter/v1
+          result: not_configured
+          checked_files:
+            - app/
+            - src/
+          checks: []
+          evidence:
+            - npx tsc --noEmit -> 0 error
+            - npx expo lint -> 0 error 0 warning
+            - npx vitest run -> 8 files / 57 tests passed
+            - npx jest --ci -> 10 render tests passed
+          findings: []
+          commands: []
+          blockers: []
+          residual_risks:
+            - React Native 项目无可用平台专项 Adapter，Review 以通用检查 + 测试证据为准
+visual:
+  implementation_map:
+    - design_ref: e2RLo
+      target_files: src/components/TagChip.tsx
+      reference_screenshots: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/01-e2RLo.png
+      states:
+        - default
+        - active
+      status: implemented
+      evidence: src/components/TagChip.tsx（圆点 + 文本 + active 描边，tokens 取 accent）
+    - design_ref: I0TK6s
+      target_files: src/components/ClipCard.tsx
+      reference_screenshots: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/02-I0TK6s.png
+      states:
+        - default
+        - selected
+      status: implemented
+      evidence: src/components/ClipCard.tsx（9:16 缩略图 + 复选圈 + 时长 pill + 标题 + 来源）
+    - design_ref: uoIh5
+      target_files: src/components/PrimaryButton.tsx
+      reference_screenshots: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/03-uoIh5.png
+      states:
+        - default
+        - disabled
+        - loading
+      status: implemented
+      evidence: src/components/PrimaryButton.tsx（52 高 / 16 圆角 / accent 底 / 12 高文本）
+    - design_ref: V44Nwd
+      target_files: src/components/PlanRow.tsx
+      reference_screenshots: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/04-V44Nwd.png
+      states:
+        - in-progress
+        - not-started
+        - completed
+      status: implemented
+      evidence: src/components/PlanRow.tsx（60x78 缩略图 + 标题 + 元信息 + 进度条 + chevron）
+    - design_ref: LNAim
+      target_files: src/components/MaterialRow.tsx
+      reference_screenshots: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/05-LNAim.png
+      states:
+        - default
+        - favorited
+      status: implemented
+      evidence: src/components/MaterialRow.tsx（52x68 缩略图 + 播放角标 + 收藏/删除）
+    - design_ref: I2zIO
+      target_files: app/(tabs)/index.tsx
+      reference_screenshots: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/06-I2zIO.png
+      states:
+        - default
+        - empty
+      status: implemented
+      evidence: app/(tabs)/index.tsx（26/700 标题 + Hero 186 + 进行中列表 + 虚线新建字段）
+    - design_ref: HUZCI
+      target_files: app/plan/[planId]/index.tsx
+      reference_screenshots: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/07-HUZCI.png
+      states:
+        - default
+        - no-reference
+      status: implemented
+      evidence: app/plan/[planId]/index.tsx（标题块 + 三段统计 + 参考视频 + 镜头清单 + 底部 CTA）
+    - design_ref: yT7GK
+      target_files: app/plan/[planId]/reference/[refId].tsx
+      reference_screenshots: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/08-yT7GK.png
+      states:
+        - playing
+        - naming
+      status: implemented
+      evidence: app/plan/[planId]/reference/[refId].tsx + components/Timeline.tsx + components/ClipNameSheet.tsx
+    - design_ref: ZdGus
+      target_files: app/plan/[planId]/select-clips.tsx
+      reference_screenshots: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/09-ZdGus.png
+      states:
+        - nothing-selected
+        - selecting
+      status: implemented
+      evidence: app/plan/[planId]/select-clips.tsx（分组 + 2 列网格 + 底部合计条）
+    - design_ref: wo6mr
+      target_files: app/plan/[planId]/shoot/[shotId].tsx
+      reference_screenshots: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/10-wo6mr.png
+      states:
+        - looping
+        - no-material
+        - teleprompter-open
+      status: implemented
+      evidence: app/plan/[planId]/shoot/[shotId].tsx + components/LoopVideo.tsx + components/Teleprompter.tsx
+    - design_ref: sQSpS
+      target_files: app/plan/[planId]/archive.tsx
+      reference_screenshots: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/11-sQSpS.png
+      states:
+        - not-completed
+        - exporting
+      status: implemented
+      evidence: app/plan/[planId]/archive.tsx + components/FolderCard.tsx + src/lib/export.ts
+  self_test:
+    result: WAIVED
+    result_reason: 用户选择风险豁免推进（2026-12-01），逐屏截图对照未执行
+    note: 官方视觉门禁 validate-visual-handoff --phase self-test-entry 因此不会 PASS
+architecture_consistency:
+  mode: default
+  divergence: none
+  approval_status: not_required
+plan:
+  affected_repos:
+    - fshot
+  affected_modules:
+    - app/_layout.tsx
+    - app/(tabs)
+    - app/plan
+    - src/components
+    - src/domain
+    - src/lib
+    - src/store
+    - src/theme
+  risk:
+    - expo-file-system 58 的 FileHandle 分块读写能力未在真实设备验证，zip 导出可能需换实现（见 design 2.4 回退方案）
+    - expo-video 的 seek 精度受关键帧影响，参考循环起手画面可能偏 100–300ms
+    - Android 系统相机由各厂商 App 实现，videoMaxDuration 与返回 content:// 行为存在差异
+    - 无自动化 UI 测试，真机全流程依赖手工自测清单
+    - 参考镜头依赖源视频副本，副本被清理会导致镜头失效
+  requirements_ref:
+    asset_manifest: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/manifest.yaml
+    dsl_ssot: not_applicable
+    rep_design: not_applicable
+    rep_tasks: not_applicable
+  visual_design_ref:
+    required: true
+    source:
+      adapter: other
+      note: pen.dev 节点 JSON（shooting-plan.pen），参考截图为 Agent 渲染近似图
+    platform: ios
+    viewport: 390x844
+    file_id: shooting-plan.pen
+    root_layer_id: page
+    reference_screenshots:
+      - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/01-e2RLo.png
+      - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/02-I0TK6s.png
+      - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/03-uoIh5.png
+      - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/04-V44Nwd.png
+      - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/05-LNAim.png
+      - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/06-I2zIO.png
+      - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/07-HUZCI.png
+      - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/08-yT7GK.png
+      - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/09-ZdGus.png
+      - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/10-wo6mr.png
+      - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/11-sQSpS.png
+  ui_implementation_map:
+    - design_ref: e2RLo
+      name: Tag Chip
+      target_files:
+        - src/components/TagChip.tsx
+      reference_screenshots:
+        - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/01-e2RLo.png
+      states:
+        - default
+        - with-tag-color
+    - design_ref: I0TK6s
+      name: Clip Card
+      target_files:
+        - src/components/ClipCard.tsx
+      reference_screenshots:
+        - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/02-I0TK6s.png
+      states:
+        - default
+        - selected
+        - unselected
+    - design_ref: uoIh5
+      name: Primary Button
+      target_files:
+        - src/components/PrimaryButton.tsx
+      reference_screenshots:
+        - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/03-uoIh5.png
+      states:
+        - default
+        - pressed
+        - disabled
+        - loading
+    - design_ref: V44Nwd
+      name: Plan Row
+      target_files:
+        - src/components/PlanRow.tsx
+      reference_screenshots:
+        - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/04-V44Nwd.png
+      states:
+        - in-progress
+        - not-started
+        - completed
+    - design_ref: LNAim
+      name: Material Row
+      target_files:
+        - src/components/MaterialRow.tsx
+      reference_screenshots:
+        - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/05-LNAim.png
+      states:
+        - default
+        - favorited
+        - playing
+    - design_ref: I2zIO
+      name: 首页 · 拍摄计划
+      target_files:
+        - app/(tabs)/index.tsx
+      reference_screenshots:
+        - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/06-I2zIO.png
+      states:
+        - default
+        - empty
+        - loading
+    - design_ref: HUZCI
+      name: 拍摄计划详情
+      target_files:
+        - app/plan/[planId]/index.tsx
+      reference_screenshots:
+        - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/07-HUZCI.png
+      states:
+        - default
+        - no-reference
+        - all-shot-done
+    - design_ref: yT7GK
+      name: 参考视频拆解
+      target_files:
+        - app/plan/[planId]/reference/[refId].tsx
+      reference_screenshots:
+        - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/08-yT7GK.png
+      states:
+        - playing
+        - paused
+        - marking
+        - naming
+        - decode-error
+    - design_ref: ZdGus
+      name: 选择参考镜头
+      target_files:
+        - app/plan/[planId]/select-clips.tsx
+      reference_screenshots:
+        - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/09-ZdGus.png
+      states:
+        - nothing-selected
+        - selecting
+        - empty
+    - design_ref: wo6mr
+      name: 拍摄执行 · 镜头05
+      target_files:
+        - app/plan/[planId]/shoot/[shotId].tsx
+      reference_screenshots:
+        - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/10-wo6mr.png
+      states:
+        - looping
+        - paused
+        - no-material
+        - teleprompter-open
+    - design_ref: sQSpS
+      name: 拍摄完成 · 导出
+      target_files:
+        - app/plan/[planId]/archive.tsx
+      reference_screenshots:
+        - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/11-sQSpS.png
+      states:
+        - not-completed
+        - completed
+        - exporting
+        - export-error
+  visual_self_test_plan:
+    - viewport 截图：在 390x844 逻辑尺寸（iPhone 14/15 或等效安卓）逐屏截图，覆盖 6 个主屏
+    - 逐状态截图：覆盖 ui_implementation_map 中每个 state（default / empty / loading / error / 交互后）
+    - 差异记录：逐屏对照 reference_screenshots 记录颜色、字号层级、圆角、间距、主色的可见差异
+    - 人工放行：差异清单交给用户确认放行，未放行的高差异项不得宣告视觉通过
+  implementation_steps:
+    - id: step-1
+      repo: fshot
+      task: 用 create-expo-app（blank TypeScript）初始化工程，装 expo-router / expo-video / expo-image-picker / expo-file-system / expo-video-thumbnails / expo-sharing / expo-image / zustand / fflate / vitest，配置 app.json 权限与 iOS 文件共享、tsconfig strict、eslint
+      files:
+        - package.json
+        - app.json
+        - tsconfig.json
+        - .gitignore
+        - vitest.config.ts
+        - app/_layout.tsx
+        - src/theme/design.ts
+      status: done
+      self_test:
+        - id: test-step-1
+          command_or_steps: npx tsc --noEmit
+          expected: 0 error
+          required: true
+        - id: test-step-1b
+          command_or_steps: npx expo start 后 Expo Go 打开，显示空壳首页不白屏
+          expected: App 正常启动
+          required: true
+    - id: step-2
+      repo: fshot
+      task: 实现设计 token 与 6 个复用组件（TagChip / ClipCard / PrimaryButton / PlanRow / MaterialRow / TabItem）+ ScreenShell / SectionHeader / EmptyState
+      files:
+        - src/components/TagChip.tsx
+        - src/components/ClipCard.tsx
+        - src/components/PrimaryButton.tsx
+        - src/components/PlanRow.tsx
+        - src/components/MaterialRow.tsx
+        - src/components/TabItem.tsx
+        - src/components/ScreenShell.tsx
+        - src/components/SectionHeader.tsx
+        - src/components/EmptyState.tsx
+      status: done
+      self_test:
+        - id: test-step-2
+          command_or_steps: npx tsc --noEmit && 在开发页临时渲染全部组件态，与 frames/01..05 截图对照
+          expected: 组件外观与参考截图一致的层级与主色
+          required: true
+    - id: step-3
+      repo: fshot
+      task: 数据层：领域类型、纯函数（排序/区间校验/序号生成/导出树/统计）、沙盒路径与原子写、zustand store 与全部 action、启动加载与损坏恢复
+      files:
+        - src/domain/types.ts
+        - src/domain/plan.ts
+        - src/domain/clip.ts
+        - src/domain/shot.ts
+        - src/domain/exportTree.ts
+        - src/domain/__tests__/exportTree.test.ts
+        - src/domain/__tests__/clipRange.test.ts
+        - src/domain/__tests__/shotIndex.test.ts
+        - src/domain/__tests__/cascade.test.ts
+        - src/domain/cascade.ts
+        - src/lib/fs.ts
+        - src/store/index.ts
+        - src/store/__tests__/store.test.ts
+      status: done
+      self_test:
+        - id: test-step-3
+          command_or_steps: npm test
+          expected: 领域纯函数与 store action 全绿（导出树命名、区间校验、序号不复用、级联删除、标签置空）
+          required: true
+        - id: test-step-3b
+          command_or_steps: 手工创建计划 → 杀掉 App → 重开
+          expected: 计划仍在，db.json 存在且可读
+          required: true
+    - id: step-4
+      repo: fshot
+      task: 首页（进行中 Hero / 计划列表 / 新建入口 / 底部 Tab 壳）与新建 / 编辑计划表单
+      files:
+        - app/(tabs)/_layout.tsx
+        - app/(tabs)/index.tsx
+        - app/plan/new.tsx
+      status: done
+      self_test:
+        - id: test-step-4
+          command_or_steps: 新建计划「测试 · 第 1 期」→ 返回首页
+          expected: Hero 与列表出现该计划，元信息为 0 镜头 · 已拍 0
+          required: true
+    - id: step-5
+      repo: fshot
+      task: 计划详情页 + 参考视频导入（复制副本、缩略图落盘、时长兜底、去重提示）与统计条
+      files:
+        - app/plan/[planId]/index.tsx
+        - src/lib/video.ts
+        - src/lib/camera.ts
+      status: done
+      self_test:
+        - id: test-step-5
+          command_or_steps: 从相册导入 2 个竖版视频
+          expected: 详情页参考视频数为 2，两行都能播放，缩略图非空
+          required: true
+    - id: step-6
+      repo: fshot
+      task: 参考视频拆解页：自定义播放控制、时间轴与已选 Segment、标记起点、截取此刻、命名卡（名称/标签/自动编号）、镜头列表增删改（改名/改标签走编辑模式）
+      files:
+        - app/plan/[planId]/reference/[refId].tsx
+        - src/components/Timeline.tsx
+        - src/components/ClipNameSheet.tsx
+      status: done
+      self_test:
+        - id: test-step-6
+          command_or_steps: 播放到 00:12 标记起点 → 播放到 00:20 截取此刻 → 命名「成品特写·出餐」→ 选标签 → 保存
+          expected: 镜头列表新增 00:08 镜头，时间轴出现对应 Segment，编号自动为下一个
+          required: true
+    - id: step-7
+      repo: fshot
+      task: 选择参考镜头页（按视频分组、2 列网格、多选、底部合计）+ store.promoteClips 生成镜头序号
+      files:
+        - app/plan/[planId]/select-clips.tsx
+        - src/components/ClipGrid.tsx
+      status: done
+      self_test:
+        - id: test-step-7
+          command_or_steps: 跨 2 个视频选 3 个镜头 → 加入计划
+          expected: 计划详情镜头清单出现 3 条，序号 01/02/03 连续不重复
+          required: true
+    - id: step-8
+      repo: fshot
+      task: 拍摄执行页：参考区间循环播放守卫、进度点、「下一个」、系统相机拍摄往返（含 getPendingResultAsync 补偿）、素材列表（播放/收藏/删除）、预览区小窗提词
+      files:
+        - app/plan/[planId]/shoot/[shotId].tsx
+        - src/components/LoopVideo.tsx
+        - src/components/Teleprompter.tsx
+        - src/lib/camera.ts
+        - src/lib/permissions.ts
+        - src/lib/permission-alert.ts
+        - src/lib/__tests__/permissions.test.ts
+      status: done
+      self_test:
+        - id: test-step-8
+          command_or_steps: 进入镜头 05 → 观察参考循环 → 点拍摄录制 5 秒 → 返回
+          expected: 参考在区间内循环不越界；新素材出现在列表顶部可播放；收藏与删除（含确认）生效
+          required: true
+        - id: test-step-8b
+          command_or_steps: 拍摄时切后台被系统回收后重进
+          expected: 能通过 pending 结果补记素材到原镜头
+          required: false
+    - id: step-9
+      repo: fshot
+      task: 归档页 + 导出：目录映射、素材统计、流式 zip 生成、系统分享；导出失败清理半成品
+      files:
+        - app/plan/[planId]/archive.tsx
+        - src/lib/export.ts
+        - src/lib/zip.ts
+        - src/lib/__tests__/zip.test.ts
+        - src/lib/__tests__/export.test.ts
+        - src/components/FolderCard.tsx
+      status: done
+      self_test:
+        - id: test-step-9
+          command_or_steps: 完整拍完 2 个镜头 → 归档页 → 导出到电脑
+          expected: 生成 zip 并调起分享面板；解开后目录为「计划名/01_镜头名/素材.mp4」
+          required: true
+        - id: test-step-9b
+          command_or_steps: 在 0 素材镜头上查看归档页
+          expected: 该镜头显示为空文件夹，不报错
+          required: true
+    - id: step-10
+      repo: fshot
+      task: 另外三个 Tab（镜头库 / 素材 / 我的）+ 标签管理页 + 存储占用统计
+      files:
+        - app/(tabs)/library.tsx
+        - app/(tabs)/materials.tsx
+        - app/(tabs)/me.tsx
+        - app/tags.tsx
+      status: done
+      self_test:
+        - id: test-step-10
+          command_or_steps: 我的 → 标签管理 → 新增「家人出镜」→ 回拆解页选它
+          expected: 新标签出现在选项与镜头行；删除标签后引用它的镜头标签回退为空
+          required: true
+    - id: step-11
+      repo: fshot
+      task: 双端真机全流程走查与视觉对照，产出截图证据并对齐参考截图；无真机时用 jest-expo 渲染冒烟兜住「渲染即崩」
+      files:
+        - .ai/notes/self-test-manual.md
+        - src/__tests__/screens.rtest.tsx
+        - jest.setup.ts
+      status: done
+      self_test:
+        - id: test-step-11
+          command_or_steps: iOS 与 Android 各走一遍「建计划 → 导入 → 截取 → 汇总 → 拍摄 → 归档 → 导出」
+          expected: 两端全流程无阻塞错误，截图与 frames 参考图布局一致
+          required: true
+  self_test_plan:
+    - id: agg-lint
+      kind: lint
+      command_or_steps: npx expo lint
+      expected: 0 error
+      required: true
+    - id: agg-typecheck
+      kind: typecheck
+      command_or_steps: npx tsc --noEmit
+      expected: 0 error
+      required: true
+    - id: agg-unit
+      kind: unit
+      command_or_steps: npm test
+      expected: 全绿，覆盖导出树命名 / 区间校验 / 序号不复用
+      required: true
+    - id: agg-build
+      kind: build
+      command_or_steps: npx expo export --platform ios --platform android
+      expected: 打包成功（不经 EAS，仅验证 bundle 可构建）
+      required: true
+    - id: agg-manual-ios
+      kind: e2e
+      command_or_steps: iPhone + Expo Go 全流程手工走查
+      expected: 全部验收标准可观察通过
+      required: true
+      side_effect: 需要真机与相册权限
+    - id: agg-manual-android
+      kind: e2e
+      command_or_steps: Android + Expo Go 全流程手工走查
+      expected: 全部验收标准可观察通过
+      required: true
+      side_effect: 需要真机与相册权限
+    - id: agg-visual
+      kind: visual
+      command_or_steps: 按 visual_self_test_plan 逐屏截图对照
+      expected: 11 个映射项 implemented + 差异记录 + 人工放行
+      required: true
+  matched_lessons: []
+  knowledge_governance:
+    orchestrator:
+      repo: fshot
+      repo_root: D:\fshot
+      artifact_root: D:\fshot\.ai
+      target_branch: main
+      overview_path: null
+    repo_targets:
+      - repo: fshot
+        role: app
+        repo_root: D:\fshot
+        artifact_root: D:\fshot\.ai
+        target_branch: main
+        required: true
+        knowledge_path: .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+        lesson_path: .ai/knowledge/lessons/
+  estimate: 3.5d
+  status: APPROVED
+  code:
+    completed_at: 2026-12-01T18:48:00+08:00
+    steps_done: 11
+    changed_files_note: 见 .ai/notes/FEAT-2026-12-01-shooting-plan-assistant.note.md
+    evidence:
+      - npx tsc --noEmit -> 0 error
+      - npx expo lint -> 0 error 0 warning
+      - npx vitest run -> 3 files / 18 tests passed
+      - npx expo export --platform ios --platform android -> 2 bundles ok`n      - npx jest --ci -> 10 主屏渲染用例通过
+  approval:
+    approver: human
+    approved_at: 2026-12-01T18:40:00+08:00
+    comment: 用户在 Plan 闸门选择 APPROVE 批准
+self_test:
+  result: pass_with_waiver
+  evidence_level: automated
+  manual_override: true
+  waived_items:
+    - id: e2e-ios
+      reason: 用户选择风险豁免，未在 iPhone 上执行手工走查
+      residual_risk: 系统相机面板、相册导入、分享面板在 iOS 的真实行为未验证
+    - id: e2e-android
+      reason: 用户选择风险豁免，未在 Android 真机上执行手工走查
+      residual_risk: 厂商相机 App 差异、content:// 返回、MainActivity 回收补偿未验证
+    - id: visual
+      reason: 用户选择风险豁免，未做逐屏截图对照
+      residual_risk: 与设计稿的视觉差异未人工放行（已知 5 条见 .ai/notes/visual-conformance.md）
+  risk_acceptor: human
+  waiver_reason: 用户在 Self Test 闸门明确选择「风险豁免推进」：真机 e2e（系统相机往返、相册导入、系统分享面板） 与逐屏视觉截图对照未执行。其余可自动化的项（lint / typecheck / 57 个单测 / 主屏渲染 / 双端 bundle）全部通过。
+  not_verified:
+    - 系统相机往返与 iOS/Android 相机面板差异
+    - 相册导入真实视频（竖版抖音视频）的时长与解码
+    - 参考区间循环在真机 seek 精度下的表现
+    - 大文件（>200MB）导出时的内存峰值
+    - 系统分享面板（隔空投送 / 微信）能否接收 zip
+    - 6 个主屏与设计稿的逐屏视觉对照
+  checks:
+    - id: lint
+      kind: lint
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npx expo lint -> 0 error 0 warning
+      skip_reason: null
+    - id: typecheck
+      kind: typecheck
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npx tsc --noEmit -> 0 error
+      skip_reason: null
+    - id: unit
+      kind: unit
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npx vitest run -> 11 files / 72 tests passed（含级联删除回归、store action、流式 zip 可解压/退化路径/真实磁盘 5MB 分块、导出目录结构、权限错误态、镜头改名改标签、封面生成与补齐、原子写回归）
+      skip_reason: null
+    - id: build
+      kind: build
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npx expo export --platform ios --platform android -> 2 bundles
+      skip_reason: null
+    - id: render-smoke
+      kind: render
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npx jest --ci -> 2 suites / 16 render tests passed（6 主屏 + 3 个不存在兜底 + 三个 tab 页面与空态 + 底部 Tab 点击回归）
+      skip_reason: null
+    - id: e2e-ios
+      kind: e2e
+      required: true
+      execution: human_run
+      side_effect: 需要 iPhone 与相册/相机权限
+      result: skipped
+      evidence: 未执行
+      skip_reason: 用户选择风险豁免（2026-12-01），见 self_test.not_verified
+    - id: e2e-android
+      kind: e2e
+      required: true
+      execution: human_run
+      side_effect: 需要 Android 真机
+      result: skipped
+      evidence: 未执行
+      skip_reason: 用户选择风险豁免（2026-12-01），见 self_test.not_verified
+    - id: visual
+      kind: visual
+      required: true
+      execution: human_run
+      side_effect: 需要真机截图
+      result: skipped
+      evidence: 颜色 token 10/10 PASS；逐屏截图未执行（见 .ai/notes/visual-conformance.md 第 3 节已知差异）
+      skip_reason: 用户选择风险豁免（2026-12-01），视觉门禁保持未通过
+trace_review:
+  selection: selected
+  selected_by: human
+  selected_at: 2026-12-01T11:23:19.641Z
+  skip_reason: null
+  manifest:
+    schema_version: impact-trace-manifest/v1
+    spec_id: FEAT-2026-12-01-shooting-plan-assistant
+    api: impact-trace/v1
+    changed_files:
+      - .gitignore
+      - app.json
+      - app/(tabs)/_layout.tsx
+      - app/(tabs)/index.tsx
+      - app/(tabs)/library.tsx
+      - app/(tabs)/materials.tsx
+      - app/(tabs)/me.tsx
+      - app/_layout.tsx
+      - app/plan/[planId]/archive.tsx
+      - app/plan/[planId]/index.tsx
+      - app/plan/[planId]/reference/[refId].tsx
+      - app/plan/[planId]/select-clips.tsx
+      - app/plan/[planId]/shoot/[shotId].tsx
+      - app/plan/new.tsx
+      - app/tags.tsx
+      - assets/android-icon-background.png
+      - assets/android-icon-foreground.png
+      - assets/android-icon-monochrome.png
+      - assets/favicon.png
+      - assets/icon.png
+      - assets/splash-icon.png
+      - eslint.config.js
+      - jest.setup.ts
+      - package-lock.json
+      - package.json
+      - src/__tests__/screens.rtest.tsx
+      - src/components/ClipCard.tsx
+      - src/components/ClipNameSheet.tsx
+      - src/components/FolderCard.tsx
+      - src/components/LoopVideo.tsx
+      - src/components/MaterialRow.tsx
+      - src/components/PlanRow.tsx
+      - src/components/PrimaryButton.tsx
+      - src/components/ScreenShell.tsx
+      - src/components/SectionHeader.tsx
+      - src/components/TabItem.tsx
+      - src/components/TagChip.tsx
+      - src/components/Teleprompter.tsx
+      - src/components/Timeline.tsx
+      - src/domain/__tests__/cascade.test.ts
+      - src/domain/__tests__/clipRange.test.ts
+      - src/domain/__tests__/exportTree.test.ts
+      - src/domain/__tests__/shotIndex.test.ts
+      - src/domain/cascade.ts
+      - src/domain/clip.ts
+      - src/domain/exportTree.ts
+      - src/domain/format.ts
+      - src/domain/ids.ts
+      - src/domain/shot.ts
+      - src/domain/types.ts
+      - src/lib/__tests__/export.test.ts
+      - src/lib/__tests__/permissions.test.ts
+      - src/lib/__tests__/zip.test.ts
+      - src/lib/camera.ts
+      - src/lib/db.ts
+      - src/lib/export.ts
+      - src/lib/fs.ts
+      - src/lib/permission-alert.ts
+      - src/lib/permissions.ts
+      - src/lib/video.ts
+      - src/lib/zip.ts
+      - src/store/__tests__/store.test.ts
+      - src/store/index.ts
+      - src/theme/design.ts
+      - tsconfig.json
+      - vitest.config.ts
+    detected_languages:
+      - typescript
+      - javascript
+    risk_level: high
+    risk_triggers:
+      - id: configuration
+        severity: high
+        files:
+          - eslint.config.js
+          - vitest.config.ts
+      - id: dependency
+        severity: high
+        files:
+          - package-lock.json
+          - package.json
+      - id: shared-state
+        severity: medium
+        files:
+          - src/components/ClipCard.tsx
+          - src/components/ClipNameSheet.tsx
+          - src/components/FolderCard.tsx
+          - src/components/LoopVideo.tsx
+          - src/components/MaterialRow.tsx
+          - src/components/PlanRow.tsx
+          - src/components/PrimaryButton.tsx
+          - src/components/ScreenShell.tsx
+          - src/components/SectionHeader.tsx
+          - src/components/TabItem.tsx
+          - src/components/TagChip.tsx
+          - src/components/Teleprompter.tsx
+          - src/components/Timeline.tsx
+          - src/store/__tests__/store.test.ts
+          - src/store/index.ts
+    required_analysis:
+      - changed-symbols
+      - callers-and-importers
+      - public-contracts
+      - affected-tests
+  result:
+    schema_version: impact-trace-result/v1
+    api: impact-trace/v1
+    spec_id: FEAT-2026-12-01-shooting-plan-assistant
+    result: findings
+    analyzed_files:
+      - app/plan/[planId]/reference/[refId].tsx
+      - src/store/index.ts
+      - src/components/ScreenShell.tsx
+      - src/domain/clip.ts
+      - src/components/LoopVideo.tsx
+    changed_symbols:
+      - ScreenShell(title 判定)
+      - reachedEnd(容差 32ms)
+      - ClipNameSheet(key 重挂载)
+      - store.addMaterialFromAssets(已删除)
+    affected_modules:
+      - app/plan/[planId]/shoot/[shotId].tsx
+      - app/plan/[planId]/reference/[refId].tsx
+      - src/components/LoopVideo.tsx
+    findings:
+      - id: TRACE-001
+        severity: low
+        changed_symbol: ScreenShell(title 判定)
+        affected_module: app/plan/[planId]/shoot/[shotId].tsx
+        impact_path:
+          - ScreenShell 条件 title ? ... 改为 title !== undefined
+          - 8 个页面通过 <ScreenShell title=...> 调用
+        evidence:
+          type: import
+          locations:
+            - src/components/ScreenShell.tsx:26
+            - app/plan/[planId]/shoot/[shotId].tsx:96
+        risk: 传 title="" 的页面会渲染空导航栏；以后若有页面为了隐藏标题传空字符串，会多出一条空白导航行。
+        confidence: high
+        suggested_test: 打开拍摄执行页确认顶部有返回与「下一个」且无多余空白标题行；打开首页确认没有导航栏。
+        status: accepted
+        resolution: 用户选择已知接受。约定：隐藏导航请省略 title 而不是传空字符串。
+      - id: TRACE-003
+        severity: low
+        changed_symbol: reachedEnd(容差 16ms -> 32ms)
+        affected_module: src/components/LoopVideo.tsx
+        impact_path:
+          - domain/clip.reachedEnd 容差变化
+          - LoopVideo timeUpdate 用它决定回跳时机
+        evidence:
+          type: direct-call
+          locations:
+            - src/domain/clip.ts:54
+            - src/components/LoopVideo.tsx:95
+        risk: 循环回跳提前约 16ms，参考镜头末尾可能少一帧；拆解页 loopRange=false 不受影响。
+        confidence: medium
+        suggested_test: 拍摄执行页观察循环 10 次，确认不越界、不黑帧。
+        status: accepted
+        resolution: 用户选择已知接受；真机循环观感属已豁免的 e2e 项。
+    suggested_regressions:
+      - 同一视频拆 2 个镜头，分别点 ✎ 编辑，确认弹窗显示当前镜头的名称与标签，互不串值
+      - 全局搜索 addMaterialFromAssets，确认已无引用
+      - 拍摄执行页观察参考循环 10 次以上，确认不越界、不黑帧
+    residual_risks:
+      - captureVideo / pickVideoFromLibrary 抛错契约仅两处调用，均已用 handlePermissionError 处理；后续新增调用方需自行 try/catch。
+      - diff 通过 git add -N 建立，属全量新增而非真实增量，影响链置信度以 import/call 文本证据为上限。
+      - 真机 e2e 与视觉已由用户风险豁免。
+    resolved_findings:
+      - id: TRACE-002
+        resolution: 已在 ITER-2026-12-01-001 修复——两处 ClipNameSheet 加 key（clip-create / editingClip.id），显式依赖重挂载语义。
+      - id: TRACE-004
+        resolution: 已在 ITER-2026-12-01-001 删除 addMaterialFromAssets（无调用方）。
+  decision:
+    action: accept_risk
+    decided_by: human
+    decided_at: 2026-12-01T12:33:26.011Z
+    reason: 用户明确选择「修 002+004，001/003 记为已知但风险极低」；剩余两条为 low 且已记录约定与真机观察点
+review:
+  result: pass
+  reviewed_at: 2026-12-01T20:40:00+08:00
+  scope:
+    changed_files: 45
+    changed_lines: 33105
+    in_plan_scope: true
+    note: 全部为 greenfield 新增，文件与 Plan 的 implementation_steps 一致；额外新增的测试文件已在 step-3/9/11 登记
+  acceptance_results:
+    - id: AC-1
+      criterion: 创建计划并出现在首页列表与进行中分组
+      result: pass
+      evidence: src/__tests__/screens.rtest.tsx 首页用例 + store.test.ts createPlan
+    - id: AC-2
+      criterion: 导入 >=2 个本地视频并显示数量与可播放行
+      result: pass_with_waiver
+      evidence: store.test.ts importReference + 渲染用例；真机相册导入在 waived 的 e2e 范围
+    - id: AC-3
+      criterion: 标记起点/截取此刻生成带区间镜头，可命名选标签
+      result: pass
+      evidence: clipRange.test.ts + store.test.ts createClip
+    - id: AC-4
+      criterion: 镜头列表展示名称/标签/时长，可改名改标签删除
+      result: pass
+      evidence: 拆解页 ✎ 编辑（本轮补齐）+ store.test.ts updateClip/deleteClip
+    - id: AC-5
+      criterion: 标签管理增删改查，新增后可在截取页选中
+      result: pass
+      evidence: app/tags.tsx + store.test.ts createTag/updateTag/deleteTag
+    - id: AC-6
+      criterion: 多选跨视频 >=3 镜头加入计划，序号连续不重复
+      result: pass
+      evidence: shotIndex.test.ts + store.test.ts promoteClips
+    - id: AC-7
+      criterion: 参考区间循环播放、可暂停重播、不越界
+      result: pass_with_waiver
+      evidence: LoopVideo 守卫 + reachedEnd 单测；真机 seek 精度在 waived e2e 范围
+    - id: AC-8
+      criterion: 点拍摄开系统相机，返回后素材置顶
+      result: pass_with_waiver
+      evidence: camera.ts + permissions.test.ts + store.test.ts addMaterial；真机往返在 waived e2e 范围
+    - id: AC-9
+      criterion: 素材可播放/收藏/删除（二次确认）
+      result: pass
+      evidence: MaterialRow + store.test.ts toggleFavorite/deleteMaterial
+    - id: AC-10
+      criterion: 归档页按序号_镜头名列目录，0 素材镜头也显示
+      result: pass
+      evidence: export.test.ts 断言空目录条目保留
+    - id: AC-11
+      criterion: 导出 zip 并调起分享，目录结构正确
+      result: pass_with_waiver
+      evidence: zip.test.ts 产物可解压 + export.test.ts 结构断言；系统分享面板在 waived e2e 范围
+    - id: AC-12
+      criterion: iOS 与 Android 双端全流程
+      result: waived
+      evidence: 用户风险豁免，见 self_test.not_verified
+    - id: AC-13
+      criterion: 六页面视觉与设计稿一致
+      result: waived
+      evidence: 颜色 token 10/10 机器校验通过；逐屏截图对照被豁免
+  core_checks:
+    - id: logic-correctness
+      result: pass
+      evidence: 57 个单测覆盖领域纯函数与 store action；期间自查修复 deletePlan 级联反逻辑（B1）
+    - id: error-paths
+      result: pass
+      evidence: 权限拒绝抛错并引导去设置（E1）、落盘失败弹窗（E2）、读库失败错误页（E3）
+    - id: public-contract
+      result: pass
+      evidence: 仅新增；删除无调用方的 addMaterialFromAssets；captureVideo/pickVideoFromLibrary 抛错契约仅两处调用且已处理
+    - id: scope
+      result: pass
+      evidence: git status 全部在 Plan 步骤内，dist/ 与 node_modules 已 gitignore
+    - id: debug-residue
+      result: pass
+      evidence: 无 console.log/debugger；jest/vitest 桩只在测试文件
+    - id: encoding
+      result: pass
+      evidence: 全文 UTF-8；自查曾出现一处 PowerShell 反引号吞字符，已用 write 工具重写并复查无制表符注入
+    - id: performance
+      result: pass
+      evidence: 列表不挂 VideoView；db 写入 debounce 300ms + 原子替换；zip 分块读写
+    - id: resource-release
+      result: pass
+      evidence: LoopVideo 订阅在 effect cleanup 中移除；定时器在 effect cleanup 清理
+    - id: test-coverage
+      result: pass
+      evidence: 8 个 vitest 文件 + 1 个 jest 渲染文件；导出/级联/权限为重点
+    - id: rollback
+      result: pass
+      evidence: greenfield，回滚 = 删除新增文件；db.prev.json 保留上一版
+  quality_skill_results:
+    - skill: typescript-vue-quality
+      result: not_configured
+      note: React Native 项目，registry 无对应 Adapter；以 tsc strict + expo lint + 双测试栈替代
+    - skill: global-css-impact-check
+      result: not_applicable
+      note: 无全局 CSS/theme 级联（React Native StyleSheet + 显式导入的 TS token）；主题改动由 check-design-tokens.mjs 覆盖
+    - skill: kdd-visual-fidelity
+      result: code-entry_pass
+      note: 11 个画板映射齐全；self-test-entry 因用户豁免未 PASS，已在 self_test 记录
+  blockers: []
+  residual_risks:
+    - e2e-ios / e2e-android / visual 由用户风险豁免，真机行为未验证（详见 self_test.not_verified）
+    - TRACE-001 / TRACE-003 已接受（low）；TRACE-002 / TRACE-004 已修复
+    - 无 CI，回归依赖本地两条命令：npm run test:all 与 npm run typecheck
+  architecture_consistency:
+    result: PASS
+    evidence: 无既有架构（greenfield）；目录与依赖方向符合 design.md 第 3 章
+  sdlc_advice:
+    allow_knowledge: true
+    global_css_impact_check: not_applicable
+    engineering_knowledge: src/domain/cascade.ts 的级联删除模式、只依赖类型声明的流式 zip 方案、jest-expo 与 vitest 双栈并存配置
+    lesson: 候选 1 条——「删除类操作必须用纯函数 + 集合过滤，不要用 every/some 反向谓词」
+    need_iteration: false
+decisions:
+  knowledge:
+    action: create
+    reason: 本 Spec 含 5 条跨场景可复用的技术决策（区间裁剪/流式 zip/快照持久化/相机补偿/双测试栈），值得沉淀
+    decided_at: 2026-12-01T20:50:00+08:00
+    decided_by: lead
+    artifacts:
+      - .ai/knowledge/engineering/KNOWLEDGE-2026-12-01-fshot-shooting-plan-app.yaml
+  lesson:
+    action: create
+    reason: 级联删除反向谓词属于高严重度、易复发的数据一致性坑，已用回归用例钉住
+    decided_at: 2026-12-01T20:52:00+08:00
+    decided_by: lead
+    artifacts:
+      - .ai/knowledge/lessons/LESSON-2026-12-01-delete-cascade-predicate.yaml
+    note: 级联删除反向谓词，severity high，enforcement required
+  document:
+    action: update
+    reason: 新增功能说明文档并更新索引，供后续迭代与交接使用
+    decided_at: 2026-12-01T20:54:00+08:00
+    decided_by: lead
+    artifacts:
+      - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+      - .ai/knowledge/feature-introduction/feature-index.md
+closure:
+  status: CLOSURE_READY
+  closed_at: 2026-12-01T20:56:00+08:00
+  retention: summary
+  kept:
+    - .ai/specs/FEAT-2026-12-01-shooting-plan-assistant.yaml
+    - .ai/state/FEAT-2026-12-01-shooting-plan-assistant.state.json
+    - .ai/plans/FEAT-2026-12-01-shooting-plan-assistant.execution.yaml
+    - .ai/designs/FEAT-2026-12-01-shooting-plan-assistant/design.md
+    - .ai/designs/FEAT-2026-12-01-shooting-plan-assistant/design.yaml
+    - .ai/clarification/FEAT-2026-12-01-shooting-plan-assistant.context.yaml
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/manifest.yaml
+    - .ai/knowledge/engineering/KNOWLEDGE-2026-12-01-fshot-shooting-plan-app.yaml
+    - .ai/knowledge/lessons/LESSON-2026-12-01-delete-cascade-predicate.yaml
+    - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+    - .ai/notes/FEAT-2026-12-01-shooting-plan-assistant.note.md
+  archived:
+    - .ai/archive/FEAT-2026-12-01-shooting-plan-assistant/design-rounds/round-1.md
+  deleted: []
+  skip_reason: 无过程稿需要删除；design rounds 已归档；临时 questions/answers 未生成
+commit_finalize:
+  message: "feat(app): 新增 FShot 拍摄计划助手（Expo/RN 双端）"
+  diff_fingerprint: sha256:84b391cb538631f39efdd4aa9664703bd634bc8123f850093106de50f13eb771
+  included_paths:
+    - .ai/README.md
+    - .ai/approvals/.gitkeep
+    - .ai/archive/.gitkeep
+    - .ai/archive/FEAT-2026-12-01-shooting-plan-assistant/design-rounds/round-1.md
+    - .ai/clarification/.gitkeep
+    - .ai/clarification/FEAT-2026-12-01-shooting-plan-assistant.context.yaml
+    - .ai/designs/.gitkeep
+    - .ai/designs/FEAT-2026-12-01-shooting-plan-assistant/design.md
+    - .ai/designs/FEAT-2026-12-01-shooting-plan-assistant/design.yaml
+    - .ai/iterations/.gitkeep
+    - .ai/knowledge/engineering/.gitkeep
+    - .ai/knowledge/engineering/KNOWLEDGE-2026-12-01-fshot-shooting-plan-app.yaml
+    - .ai/knowledge/feature-introduction/.gitkeep
+    - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+    - .ai/knowledge/feature-introduction/feature-index.md
+    - .ai/knowledge/lessons/.gitkeep
+    - .ai/knowledge/lessons/LESSON-2026-12-01-delete-cascade-predicate.yaml
+    - .ai/knowledge/overall-content/.gitkeep
+    - .ai/knowledge/overall-content/project-overview.md
+    - .ai/notes/.gitkeep
+    - .ai/notes/FEAT-2026-12-01-shooting-plan-assistant.note.md
+    - .ai/notes/preview/web-home.png
+    - .ai/notes/preview/web-plan-detail.png
+    - .ai/notes/self-test-manual.md
+    - .ai/notes/tools/check-design-tokens.mjs
+    - .ai/notes/tools/extract-pen-tokens.mjs
+    - .ai/notes/tools/pen-render.mjs
+    - .ai/notes/visual-conformance.md
+    - .ai/plans/.gitkeep
+    - .ai/plans/FEAT-2026-12-01-shooting-plan-assistant.execution.yaml
+    - .ai/quality-profile.yaml
+    - .ai/shared-assets/.gitkeep
+    - .ai/skills/.gitkeep
+    - .ai/skills/external/.gitkeep
+    - .ai/spec-assets/.gitkeep
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/manifest.yaml
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/design-spec.md
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/design-variables.json
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/01-e2RLo.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/02-I0TK6s.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/03-uoIh5.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/04-V44Nwd.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/05-LNAim.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/06-I2zIO.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/07-HUZCI.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/08-yT7GK.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/09-ZdGus.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/10-wo6mr.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/11-sQSpS.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/01-e2RLo.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/02-I0TK6s.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/03-uoIh5.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/04-V44Nwd.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/05-LNAim.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/06-I2zIO.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/07-HUZCI.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/08-yT7GK.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/09-ZdGus.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/10-wo6mr.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/11-sQSpS.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/frames.json
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/screens/generated-1.jpg
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/screens/generated-2.jpg
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/screens/generated-3.jpg
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/screens/generated-4.jpg
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/screens/generated-5.jpg
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/screens/generated.jpg
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/shooting-plan.pen
+    - .ai/specs/.gitkeep
+    - .ai/specs/FEAT-2026-12-01-shooting-plan-assistant.yaml
+    - .ai/state/.gitkeep
+    - .ai/state/FEAT-2026-12-01-shooting-plan-assistant.state.json
+    - .ai/ux-scripts/.gitkeep
+    - .gitignore
+    - README.md
+    - app.json
+    - app/(tabs)/_layout.tsx
+    - app/(tabs)/index.tsx
+    - app/(tabs)/library.tsx
+    - app/(tabs)/materials.tsx
+    - app/(tabs)/me.tsx
+    - app/+html.tsx
+    - app/_layout.tsx
+    - app/plan/[planId]/archive.tsx
+    - app/plan/[planId]/index.tsx
+    - app/plan/[planId]/reference/[refId].tsx
+    - app/plan/[planId]/select-clips.tsx
+    - app/plan/[planId]/shoot/[shotId].tsx
+    - app/plan/new.tsx
+    - app/tags.tsx
+    - assets/android-icon-background.png
+    - assets/android-icon-foreground.png
+    - assets/android-icon-monochrome.png
+    - assets/favicon.png
+    - assets/icon.png
+    - assets/splash-icon.png
+    - eas.json
+    - eslint.config.js
+    - jest.setup.ts
+    - metro.config.js
+    - package-lock.json
+    - package.json
+    - src/__tests__/screens.rtest.tsx
+    - src/__tests__/tabBar.rtest.tsx
+    - src/components/ClipCard.tsx
+    - src/components/ClipNameSheet.tsx
+    - src/components/FolderCard.tsx
+    - src/components/LoopVideo.tsx
+    - src/components/MaterialRow.tsx
+    - src/components/PlanRow.tsx
+    - src/components/PrimaryButton.tsx
+    - src/components/ScreenShell.tsx
+    - src/components/SectionHeader.tsx
+    - src/components/TabItem.tsx
+    - src/components/TagChip.tsx
+    - src/components/Teleprompter.tsx
+    - src/components/Timeline.tsx
+    - src/domain/__tests__/cascade.test.ts
+    - src/domain/__tests__/clipRange.test.ts
+    - src/domain/__tests__/exportTree.test.ts
+    - src/domain/__tests__/shotIndex.test.ts
+    - src/domain/cascade.ts
+    - src/domain/clip.ts
+    - src/domain/exportTree.ts
+    - src/domain/format.ts
+    - src/domain/ids.ts
+    - src/domain/shot.ts
+    - src/domain/types.ts
+    - src/lib/__tests__/atomicWrite.test.ts
+    - src/lib/__tests__/export.test.ts
+    - src/lib/__tests__/permissions.test.ts
+    - src/lib/__tests__/thumbs.test.ts
+    - src/lib/__tests__/zip-nodefs.test.ts
+    - src/lib/__tests__/zip.test.ts
+    - src/lib/camera.ts
+    - src/lib/db.ts
+    - src/lib/export.ts
+    - src/lib/fs.ts
+    - src/lib/permission-alert.ts
+    - src/lib/permissions.ts
+    - src/lib/thumbs.ts
+    - src/lib/video.ts
+    - src/lib/web-demo.ts
+    - src/lib/web-file-system.ts
+    - src/lib/web-video-thumbnails.ts
+    - src/lib/zip.ts
+    - src/store/__tests__/store.test.ts
+    - src/store/index.ts
+    - src/theme/design.ts
+    - tsconfig.json
+    - vitest.config.ts
+  excluded_paths:
+    - .ai/state/_active.json
+    - .ai/state/sessions/
+    - .ai/state/leases/
+    - .ai/state/locks/
+  status: valid

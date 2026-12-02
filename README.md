@@ -1,0 +1,176 @@
+# FShot · 拍摄计划助手
+
+用热点短视频当参考，把长视频拆成一个个**参考镜头**，再按镜头逐个拍自己的素材，最后按镜头名归档、打包导出到电脑剪辑。
+iOS / Android 通用，单机运行，没有账号也没有云同步。
+
+## 现在能做什么
+
+1. **建拍摄计划**：名称、期数、描述；首页显示「进行中」与每个计划拍了几个镜头。
+2. **导入参考视频**：从相册选竖版视频，导入时复制一份到 App 内部，原文件删了也不影响。
+3. **拆参考镜头**：播放中点「标记起点」，播到想要的位置点「截取此刻」。视频会立刻暂停。命名时可以拖起点和终点，上方小窗显示正在拖的那一帧。保存或取消后仍然暂停，再点播放才从这次终点继续。可以命名并打标签（工人出镜 / 博主出镜 / 网络素材，可自定义）。
+4. **多选汇总**：跨多个参考视频勾选镜头，一次性加入计划，序号自动连续。
+5. **按镜头拍摄**：上半屏循环播放该镜头的参考区间，点中间大按钮调**系统相机**录制，录完自动回 App 并把素材挂到该镜头下；素材可播放、收藏、删除；可开小窗提词。
+6. **归档导出**：归档页按「01_开场-切菜特写」列文件夹，一键打成 zip 调系统分享（隔空投送 / 微信 / 存到文件）。
+
+## 跑起来
+
+需要 Node 18+，手机装 **Expo Go**（应用商店搜索，需支持 SDK 58）。
+
+```powershell
+cd D:\fshot
+npm install
+npx expo start
+```
+
+- iPhone 用系统相机扫码；Android 用 Expo Go 里的「Scan QR code」。
+- 电脑与手机要同一 Wi-Fi；不通就 `npx expo start --tunnel`。
+- 首次会申请相册、相机、麦克风权限，都要允许，否则拍摄/导入会提示「去设置」。
+
+## 测试
+
+```powershell
+npm run typecheck   # tsc --noEmit
+npm run lint        # expo lint
+npm run test        # vitest：领域纯函数 / store action / 流式 zip / 导出结构 / 权限
+npm run test:ui     # jest-expo：6 个主屏渲染冒烟
+npm run test:all    # 两条一起跑
+```
+
+真机手工清单见 `.ai/notes/self-test-manual.md`（11 组，相机往返、导出分享、视觉对照需要人工）。
+
+## 在电脑上预览（Web）
+
+同一套 React Native 组件可以渲染到浏览器，不用装手机：
+
+`powershell
+npx expo start --web
+`
+
+浏览器打开终端里给出的 http://localhost:8081，可以用鼠标点流程（新建计划、拆镜头、看镜头清单等）。
+为方便预览，web 端做了三件事（**原生代码不受影响**）：
+
+| 位置 | 作用 |
+| --- | --- |
+| metro.config.js | 仅 web 平台把 xpo-file-system / xpo-video-thumbnails 换成垫片 |
+| src/lib/web-file-system.ts | 浏览器里的假文件系统（文本存 localStorage，刷新不丢） |
+| src/lib/web-demo.ts | 空库时自动塞一份演示数据（1 个计划 / 6 个镜头 / 2 条素材） |
+| pp/+html.tsx | 预览外壳，深色底 + 手机宽度 |
+
+**Web 预览的局限**（真机才准）：视频播放/抽帧/相册导入/系统相机/分享面板都用不了，
+封面与视频区域是占位块；布局是 React Native Web 的近似渲染，个别间距与真机有差异。
+想删掉演示数据：浏览器控制台执行 localStorage.clear() 后刷新。
+
+## 打包成可安装的 APK
+
+**Windows 本机直接构建走不通**（已实测）：React Native 新架构的 C++ codegen 会生成很长的对象目录，
+`ninja` 在 Windows 上撞到 260 字符路径上限，报
+`ninja: error: mkdir(...react_codegen_safeareacontext.dir/D_/fshot/node_modules/...)`。
+换 `subst` 短盘符、把工程拷到 `D:\a` 都试过，仍然失败。
+
+### 方案 A：WSL 本机构建（已跑通，推荐）
+
+前提：WSL2 + Ubuntu，**不需要 sudo**（工具链全装在 `~/tools`）。
+
+```bash
+# 1. 装 Node 22 / JDK 17 / Android SDK 到 ~/tools（一次性）
+#    Node:   https://nodejs.org/dist/latest-v22.x/ 的 linux-x64 tar.gz
+#    JDK:    https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse
+#    SDK:    https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+#            → ~/tools/android-sdk/cmdline-tools/latest，chmod +x bin/*
+#    sdkmanager 装：platform-tools、platforms;android-37.0、build-tools;37.0.0、cmake;3.22.1、ndk;27.1.12297006
+
+# 2. 源码同步到 WSL 并安装依赖（官方 registry，npmmirror 缺 expo-video-thumbnails）
+tar -C /mnt/d/fshot --exclude=node_modules --exclude=.git --exclude=dist --exclude=android --exclude=.expo -cf - . \
+  | tar -C ~/fshot -xf -
+cd ~/fshot && npm install --registry=https://registry.npmjs.org/ --legacy-peer-deps
+
+# 3. 生成原生工程并把 Maven 仓库换成阿里云（WSL 连不上 repo1/plugins.gradle.org）
+npx expo prebuild --platform android --no-install --clean
+#    在 android/settings.gradle 与 android/build.gradle 的每个 repositories{} 里插入：
+#      maven { url 'https://maven.aliyun.com/repository/google' }
+#      maven { url 'https://maven.aliyun.com/repository/public' }
+#      maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+
+# 4. 出包（只编 arm64，省一半时间）
+cd ~/fshot/android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+#    产物：android/app/build/outputs/apk/release/app-release.apk
+```
+
+产出的 APK 用 debug 签名（Expo 模板 release 也签名成 debug），可直接装、可覆盖升级，
+但不能上架或长期分发。
+
+### 方案 B：EAS 云构建
+
+```powershell
+git add -A
+git commit -m "feat(app): 新增 FShot 拍摄计划助手（Expo/RN 双端）"
+npx eas-cli login          # 没有 Expo 账号就免费注册
+npm run build:apk          # 见 eas.json 的 preview profile → APK
+```
+
+- 想要 AAB（上架 Google Play）用 `npx eas-cli build -p android --profile production`。
+- iOS 的 `.ipa` 需要 Apple 开发者账号（$99/年）+ 设备注册；没有账号只能用 Expo Go 跑。
+
+## 目录
+
+```text
+app/                    expo-router 路由
+  (tabs)/               首页 / 镜头库 / 素材 / 我的
+  plan/new.tsx          新建 / 编辑计划
+  plan/[planId]/        计划详情
+    reference/[refId]   参考视频拆解
+    select-clips        多选参考镜头
+    shoot/[shotId]      拍摄执行
+    archive             归档导出
+  tags.tsx              标签管理
+src/
+  components/           设计稿组件（TagChip / ClipCard / PlanRow / MaterialRow / LoopVideo …）
+  domain/               纯函数：类型、区间校验、序号、导出树、级联删除
+  lib/                  文件系统、视频导入、相机、zip、分享、权限
+  store/                zustand store（全部写操作）
+  theme/design.ts       设计 token（取自设计稿 design variables）
+  __tests__/            主屏渲染测试
+```
+
+## 数据存在哪
+
+```text
+Documents/FShot/                       ← iOS「文件」App 里可见（已开 UIFileSharing）
+  db.json                              全部计划 / 镜头 / 素材元数据（写入走 tmp → prev → 正式 原子替换）
+  plans/<planId>/references/<id>.mp4   导入的参考视频副本
+  plans/<planId>/shots/<shotId>/*.mp4  拍摄素材，按镜头分目录
+  plans/<planId>/exports/*.zip         导出的压缩包
+```
+
+导出的 zip 内部结构：
+
+```text
+厨房快手菜 第3期/
+  01_开场 · 切菜特写/
+    01_01.mp4
+    01_02.mov
+  02_空镜摆盘/           ← 没拍到素材的镜头也会保留空文件夹
+```
+
+## 已知限制
+
+- **缩略图是深色占位块**：`expo-video-thumbnails` 在 SDK 58 没有可用版本，`expo-video` 生成的缩略图无法落盘复用。
+- **字体用系统字体**，不是设计稿的 Noto Sans SC / Inter。
+- **录制时看不到提词**：iOS 不允许第三方 App 拉起系统相机后取回文件，改用系统相机面板后无法叠加文字，提词只在 App 页面里可见。
+- **参考镜头不裁剪视频**：存的是「源视频 + 起止时间」，源副本被删则镜头失效。
+- **未提交 git**：当前工作区尚未 `git commit`，见 `.ai/notes/` 下的工程笔记。
+
+## 常见问题
+
+| 现象 | 处理 |
+| --- | --- |
+| 手机扫码后一直转圈 | 换 `npx expo start --tunnel`；确认手机与电脑同一网络 |
+| 点拍摄没反应 | 系统设置里给 Expo Go 开相机 + 麦克风权限；App 内会弹「去设置」 |
+| 导入视频失败 | 确认相册权限；个别机型返回的时长为空会提示换一个视频 |
+| 导出很慢或失败 | 素材总量大时 zip 会跑一会儿；先确认设备剩余空间 > 素材总量 + 100MB |
+| 打开就白屏 | 数据文件可能损坏，App 会备份为 `db.corrupt-*.json` 并提示重试 |
+
+## 研发过程产物
+
+`.ai/` 下保留完整 SDLC 记录：Spec、澄清、技术设计、审批、执行计划、自测报告、Review、知识与 Lesson。
+从 `.ai/README.md` 开始看。

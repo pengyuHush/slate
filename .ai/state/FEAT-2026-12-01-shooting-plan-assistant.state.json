@@ -1,0 +1,91 @@
+{
+  "schema_version": "spec-state/v2",
+  "spec_id": "FEAT-2026-12-01-shooting-plan-assistant",
+  "current_state": "READY_TO_COMMIT",
+  "revision": 15,
+  "updated_by_session": "session-4594123b-c3e3-4cd2-b2eb-bf0f251078ce",
+  "updated_at": "2026-12-01T12:35:16.392Z",
+  "history": [
+    {
+      "event": "SPEC_CREATED",
+      "actor": "session-4594123b-c3e3-4cd2-b2eb-bf0f251078ce",
+      "at": "2026-12-01T18:20:00+08:00",
+      "difficulty": "complex"
+    },
+    {
+      "event": "SPEC_SUBMITTED_FOR_CLARIFICATION",
+      "actor": "session-4594123b-c3e3-4cd2-b2eb-bf0f251078ce",
+      "at": "2026-12-01T10:07:39.528Z"
+    },
+    {
+      "event": "CLARIFICATION_COMPLETED",
+      "actor": "session-4594123b-c3e3-4cd2-b2eb-bf0f251078ce",
+      "at": "2026-12-01T10:12:01.128Z"
+    },
+    {
+      "event": "DESIGN_DRAFTED",
+      "actor": "session-4594123b-c3e3-4cd2-b2eb-bf0f251078ce",
+      "at": "2026-12-01T10:13:41.341Z"
+    },
+    {
+      "event": "DESIGN_REVIEW_STARTED",
+      "actor": "session-4594123b-c3e3-4cd2-b2eb-bf0f251078ce",
+      "at": "2026-12-01T10:23:14.331Z"
+    },
+    {
+      "event": "DESIGN_APPROVED",
+      "actor": "human",
+      "at": "2026-12-01T10:30:15.183Z"
+    },
+    {
+      "event": "PLAN_WRITTEN",
+      "actor": "session-4594123b-c3e3-4cd2-b2eb-bf0f251078ce",
+      "at": "2026-12-01T10:34:46.912Z"
+    },
+    {
+      "event": "PLAN_APPROVED",
+      "actor": "human",
+      "at": "2026-12-01T10:39:21.895Z"
+    },
+    {
+      "event": "CODE_STARTED",
+      "actor": "session-4594123b-c3e3-4cd2-b2eb-bf0f251078ce",
+      "at": "2026-12-01T10:48:27.860Z"
+    },
+    {
+      "event": "SELF_TEST_PASS_WITH_WAIVER",
+      "actor": "session-4594123b-c3e3-4cd2-b2eb-bf0f251078ce",
+      "at": "2026-12-01T11:16:53.413Z"
+    },
+    {
+      "event": "REVIEW_PASSED",
+      "actor": "session-4594123b-c3e3-4cd2-b2eb-bf0f251078ce",
+      "at": "2026-12-01T12:33:55.888Z"
+    },
+    {
+      "event": "KNOWLEDGE_CREATED",
+      "actor": "session-4594123b-c3e3-4cd2-b2eb-bf0f251078ce",
+      "at": "2026-12-01T12:35:11.811Z"
+    },
+    {
+      "event": "LESSON_CREATED",
+      "actor": "session-4594123b-c3e3-4cd2-b2eb-bf0f251078ce",
+      "at": "2026-12-01T12:35:12.163Z"
+    },
+    {
+      "event": "DOC_UPDATED",
+      "actor": "session-4594123b-c3e3-4cd2-b2eb-bf0f251078ce",
+      "at": "2026-12-01T12:35:12.481Z"
+    },
+    {
+      "event": "CLOSURE_CLEANED",
+      "actor": "session-4594123b-c3e3-4cd2-b2eb-bf0f251078ce",
+      "at": "2026-12-01T12:35:12.784Z"
+    },
+    {
+      "event": "CLOSURE_COMPLETED",
+      "actor": "session-4594123b-c3e3-4cd2-b2eb-bf0f251078ce",
+      "at": "2026-12-01T12:35:16.392Z"
+    }
+  ]
+}

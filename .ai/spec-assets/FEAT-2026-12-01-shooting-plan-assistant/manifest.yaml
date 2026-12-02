@@ -1,0 +1,108 @@
+schema_version: spec-assets/v1
+spec_id: FEAT-2026-12-01-shooting-plan-assistant
+version: 0.1.0
+created_at: 2026-12-01T18:10:00+08:00
+updated_at: 2026-12-01T18:10:00+08:00
+status: active
+source:
+  channel: file
+  owner: wupen
+  original_refs:
+    - C:\Users\wupen\.pencil\documents\bf08b405-236d-4a3d-8ca3-228856a5dd50\拍摄计划.pen
+    - C:\Users\wupen\.pencil\documents\bf08b405-236d-4a3d-8ca3-228856a5dd50\images\
+materials:
+  - id: asset-1
+    type: ui-design
+    path: ui-design/shooting-plan.pen
+    title: 拍摄计划 App 设计稿（pen.dev 无限画布，JSON 格式 2.26）
+    version: "1"
+    status: active
+    summary: >-
+      6 个 390 宽手机画板：首页·拍摄计划、拍摄计划详情、参考视频拆解、选择参考镜头、
+      拍摄执行·镜头05、拍摄完成·导出。另含 Tag Chip / Clip Card / Primary Button /
+      Tab Item / Plan Row / Material Row 等复用组件。深色主题，主色 #FF6B4A。
+    must_read: true
+    used_by: [spec, clarification, design, planner, coder, self_test, review]
+    notes: >-
+      保密分类：内部。文件为 pen.dev 的 JSON 导出（不是二进制），可直接解析节点树与 design variables。
+      画板宽度 390（iPhone 14/15），高度未固定，实现按 844 逻辑高度处理。
+      Pen 原始文档路径仍保留在宿主机，本目录副本是只读输入材料。
+  - id: asset-2
+    type: ui-design
+    path: ui-design/design-spec.md
+    title: 由 .pen 派生的屏幕级实现说明（节点 id + 文案 + 结构）
+    version: "1"
+    status: active
+    summary: >-
+      逐屏列出节点 id、层级、文案、主要尺寸与交互控件，作为视觉还原与验收的对照表。
+    must_read: true
+    used_by: [design, planner, coder, self_test, review]
+    notes: 派生材料：由 asset-1 的节点树生成，若与 asset-1 冲突以 asset-1 为准。
+  - id: asset-3
+    type: ui-design
+    path: ui-design/design-variables.json
+    title: 从 .pen 提取的颜色 / 字体 / 圆角 / 画板尺寸 token
+    version: "1"
+    status: active
+    summary: 统计提取结果，供实现 theme 时直接取色与字号。
+    must_read: false
+    used_by: [design, coder]
+    notes: 派生材料，仅统计，不含布局语义。
+  - id: asset-4
+    type: screenshot
+    path: ui-design/screens/
+    title: 设计稿使用的 6 张竖版参考照片（原始扩展名为 .png，实际字节为 JPEG）
+    version: "1"
+    status: active
+    summary: 设计稿中的缩略图素材，可复用作示例数据或占位图。
+    must_read: false
+    used_by: [coder]
+    notes: 每张 768x1376。若用于正式产物需确认版权；首版只做开发期占位。
+open_questions:
+  - 首页「镜头库 / 素材 / 我的」三个 Tab 的完整内容在设计稿中未展开，首版需要定义最小可用内容。
+  - 提词（拍摄执行页「提词」按钮）在设计稿中未展开页面，是否首版实现待澄清。
+  - 导出 zip 的落地位置（App 沙盒 Documents 还是系统「文件」App 可见目录）待澄清。
+
+visual_fidelity:
+  required: true
+  source_adapter: pen-json
+  viewport: 390x844
+  notes: |
+    参考截图为 Agent 用 .ai/notes/tools/pen-render.mjs 把 .pen 节点树渲染成 HTML 后截的近似图
+    （headless Chrome，2x）。它保留布局层级、文案、颜色、字号、圆角与间距，但视频/图片区域是空占位，
+    图标为 lucide 近似、Tab 变体全部渲染成 active。像素级基准仍是 shooting-plan.pen 本身。
+  frames:
+    - frame: e2RLo
+      name: Tag Chip
+    - frame: I0TK6s
+      name: Clip Card
+    - frame: uoIh5
+      name: Primary Button
+    - frame: V44Nwd
+      name: Plan Row
+    - frame: LNAim
+      name: Material Row
+    - frame: I2zIO
+      name: 首页 · 拍摄计划
+    - frame: HUZCI
+      name: 拍摄计划详情
+    - frame: yT7GK
+      name: 参考视频拆解
+    - frame: ZdGus
+      name: 选择参考镜头
+    - frame: wo6mr
+      name: 拍摄执行 · 镜头05
+    - frame: sQSpS
+      name: 拍摄完成 · 导出
+  reference_screenshots:
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/01-e2RLo.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/02-I0TK6s.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/03-uoIh5.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/04-V44Nwd.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/05-LNAim.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/06-I2zIO.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/07-HUZCI.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/08-yT7GK.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/09-ZdGus.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/10-wo6mr.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/11-sQSpS.png

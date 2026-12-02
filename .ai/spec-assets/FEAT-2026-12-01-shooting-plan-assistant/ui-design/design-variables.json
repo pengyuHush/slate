@@ -1,0 +1,400 @@
+{
+  "source": ".ai\\spec-assets\\FEAT-2026-12-01-shooting-plan-assistant\\ui-design\\shooting-plan.pen",
+  "version": "2.26",
+  "colors": [],
+  "typography": [
+    {
+      "value": "- | 11 | normal | - | -",
+      "count": 29
+    },
+    {
+      "value": "- | 10 | normal | - | -",
+      "count": 20
+    },
+    {
+      "value": "- | 12 | normal | - | -",
+      "count": 18
+    },
+    {
+      "value": "- | 15 | 600 | - | -",
+      "count": 12
+    },
+    {
+      "value": "- | 13 | 500 | - | -",
+      "count": 7
+    },
+    {
+      "value": "- | 13 | 600 | - | -",
+      "count": 6
+    },
+    {
+      "value": "- | 11.5 | normal | - | -",
+      "count": 5
+    },
+    {
+      "value": "- | 13 | normal | - | -",
+      "count": 4
+    },
+    {
+      "value": "- | 12 | 500 | - | -",
+      "count": 4
+    },
+    {
+      "value": "- | 12 | normal | 1.5 | -",
+      "count": 3
+    },
+    {
+      "value": "- | 22 | 600 | - | -",
+      "count": 3
+    },
+    {
+      "value": "- | 17 | 600 | - | -",
+      "count": 3
+    },
+    {
+      "value": "- | 14 | normal | - | -",
+      "count": 2
+    },
+    {
+      "value": "- | 14 | 500 | - | -",
+      "count": 2
+    },
+    {
+      "value": "- | 12 | 600 | - | -",
+      "count": 2
+    },
+    {
+      "value": "- | 26 | 700 | - | -",
+      "count": 1
+    },
+    {
+      "value": "- | 20 | 600 | - | -",
+      "count": 1
+    },
+    {
+      "value": "- | 26 | 700 | 1.2 | -",
+      "count": 1
+    },
+    {
+      "value": "- | 11 | 600 | - | -",
+      "count": 1
+    },
+    {
+      "value": "- | 24 | 700 | - | -",
+      "count": 1
+    },
+    {
+      "value": "- | 25 | 700 | 1.2 | -",
+      "count": 1
+    }
+  ],
+  "radii": [
+    {
+      "value": "14",
+      "count": 18
+    },
+    {
+      "value": "99",
+      "count": 14
+    },
+    {
+      "value": "3",
+      "count": 12
+    },
+    {
+      "value": "18",
+      "count": 10
+    },
+    {
+      "value": "16",
+      "count": 9
+    },
+    {
+      "value": "6",
+      "count": 4
+    },
+    {
+      "value": "12",
+      "count": 4
+    },
+    {
+      "value": "8",
+      "count": 4
+    },
+    {
+      "value": "22",
+      "count": 3
+    },
+    {
+      "value": "23",
+      "count": 3
+    },
+    {
+      "value": "29",
+      "count": 3
+    },
+    {
+      "value": "20",
+      "count": 2
+    },
+    {
+      "value": "10",
+      "count": 2
+    },
+    {
+      "value": "15",
+      "count": 2
+    },
+    {
+      "value": "2",
+      "count": 1
+    },
+    {
+      "value": "27",
+      "count": 1
+    },
+    {
+      "value": "44",
+      "count": 1
+    },
+    {
+      "value": "36",
+      "count": 1
+    }
+  ],
+  "shadows": [],
+  "frames": [
+    {
+      "id": "e2RLo",
+      "name": "Tag Chip",
+      "x": 0,
+      "y": -440
+    },
+    {
+      "id": "I0TK6s",
+      "name": "Clip Card",
+      "w": 167,
+      "x": 180,
+      "y": -440
+    },
+    {
+      "id": "RFLnl",
+      "name": "Thumb",
+      "w": "fill_container",
+      "h": 218
+    },
+    {
+      "id": "uoIh5",
+      "name": "Primary Button",
+      "w": 300,
+      "h": 52,
+      "x": 400,
+      "y": -440
+    },
+    {
+      "id": "Tlomj",
+      "name": "Tab Item / active"
+    },
+    {
+      "id": "cpmj4",
+      "name": "Tab Item / inactive"
+    },
+    {
+      "id": "V44Nwd",
+      "name": "Plan Row",
+      "w": 350,
+      "x": 1000,
+      "y": -440
+    },
+    {
+      "id": "tuQYr",
+      "name": "Thumb",
+      "w": 60,
+      "h": 78
+    },
+    {
+      "id": "x51Wn",
+      "name": "Info",
+      "w": "fill_container"
+    },
+    {
+      "id": "LNAim",
+      "name": "Material Row",
+      "w": 350,
+      "x": 1400,
+      "y": -440
+    },
+    {
+      "id": "F6MrQ",
+      "name": "Thumb",
+      "w": 52,
+      "h": 68
+    },
+    {
+      "id": "tqerI",
+      "name": "Info",
+      "w": "fill_container"
+    },
+    {
+      "id": "ijged",
+      "name": "Actions"
+    },
+    {
+      "id": "I2zIO",
+      "name": "首页 · 拍摄计划",
+      "w": 390,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "Y9Jv5",
+      "name": "Status Bar",
+      "w": "fill_container",
+      "h": 62
+    },
+    {
+      "id": "CHeJD",
+      "name": "Content",
+      "w": "fill_container"
+    },
+    {
+      "id": "KV974",
+      "name": "Tab Bar",
+      "w": 358,
+      "h": 58
+    },
+    {
+      "id": "HUZCI",
+      "name": "拍摄计划详情",
+      "w": 390,
+      "x": 470,
+      "y": 0
+    },
+    {
+      "id": "Ae4So",
+      "name": "Status Bar",
+      "w": "fill_container",
+      "h": 62
+    },
+    {
+      "id": "gmSAr",
+      "name": "Nav Bar",
+      "w": "fill_container"
+    },
+    {
+      "id": "HRoLm",
+      "name": "Content",
+      "w": "fill_container"
+    },
+    {
+      "id": "eTCMW",
+      "name": "Bottom Space",
+      "w": "fill_container",
+      "h": 14
+    },
+    {
+      "id": "yT7GK",
+      "name": "参考视频拆解",
+      "w": 390,
+      "x": 940,
+      "y": 0
+    },
+    {
+      "id": "VcjOI",
+      "name": "Status Bar",
+      "w": "fill_container",
+      "h": 62
+    },
+    {
+      "id": "CZvje",
+      "name": "Nav Bar",
+      "w": "fill_container"
+    },
+    {
+      "id": "RZE12",
+      "name": "Content",
+      "w": "fill_container"
+    },
+    {
+      "id": "ZdGus",
+      "name": "选择参考镜头",
+      "w": 390,
+      "x": 1410,
+      "y": 0
+    },
+    {
+      "id": "cr3jC",
+      "name": "Status Bar",
+      "w": "fill_container",
+      "h": 62
+    },
+    {
+      "id": "kn64T",
+      "name": "Nav Bar",
+      "w": "fill_container"
+    },
+    {
+      "id": "H9QIL",
+      "name": "Content",
+      "w": "fill_container"
+    },
+    {
+      "id": "n9ptzL",
+      "name": "Selection Bar",
+      "w": 358,
+      "h": 64
+    },
+    {
+      "id": "wo6mr",
+      "name": "拍摄执行 · 镜头05",
+      "w": 390,
+      "x": 1880,
+      "y": 0
+    },
+    {
+      "id": "y8RKxP",
+      "name": "Status Bar",
+      "w": "fill_container",
+      "h": 62
+    },
+    {
+      "id": "U9OSt",
+      "name": "Nav Bar",
+      "w": "fill_container"
+    },
+    {
+      "id": "V1ZnS",
+      "name": "Content",
+      "w": "fill_container"
+    },
+    {
+      "id": "sQSpS",
+      "name": "拍摄完成 · 导出",
+      "w": 390,
+      "x": 2350,
+      "y": 0
+    },
+    {
+      "id": "Z6osaa",
+      "name": "Status Bar",
+      "w": "fill_container",
+      "h": 62
+    },
+    {
+      "id": "X5Ft3",
+      "name": "Nav Bar",
+      "w": "fill_container"
+    },
+    {
+      "id": "XFZkw",
+      "name": "Content",
+      "w": "fill_container"
+    },
+    {
+      "id": "J3ZP4f",
+      "name": "Tab Bar",
+      "w": 358,
+      "h": 58
+    }
+  ]
+}

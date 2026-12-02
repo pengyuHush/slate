@@ -1,0 +1,115 @@
+id: FEAT-2026-12-01-shooting-plan-assistant
+version: 0.1.0
+title: 热点视频拆解驱动的手机拍摄计划助手（FShot 首版）
+type: feature
+priority: P1
+status: REVIEWED
+tags:
+  - shooting-plan
+  - reference-video
+  - clip-extraction
+  - shot-list
+  - camera-capture
+  - material-export
+  - expo
+  - react-native
+reporter: wupen
+created: 2026-12-01
+difficulty:
+  level: complex
+  decided_by: human
+  reason: 全新 App（无既有代码）、6 个新页面、视频时间轴截取与区间循环播放、系统相机往返取文件、本地按镜头归档与 zip 导出，跨 iOS/Android 两端，需要 Design 阶段先行定技术方案。
+description: |
+  ## 背景与目标
+
+  用户希望根据抖音等平台的热点短视频，拆解出可复用的「参考镜头」，再按镜头逐条拍摄自己的视频。
+  当前手工流程分散在「找视频 → 记时间点 → 拍 → 存文件 → 找文件」多个工具里，素材也难以按镜头对齐。
+  本需求交付一个 iOS / Android 通用、无后端、单机运行的个人与家人小范围使用的 App，把这个流程收敛到一个 App 内。
+
+  ## 用户与场景
+
+  - 主用户：本人（内容创作者），按热点视频产出自制视频。
+  - 次用户：家人（1–3 人）用同一套 App，各自设备、各自数据。
+  - 场景：看到一条可参考的竖版短视频 → 建拍摄计划 → 导入该视频 → 播放中把视频截成若干参考镜头并打标签命名 → 从多个视频里多选镜头汇总进计划 → 逐个镜头循环看参考、打开系统相机拍 → 素材自动归到该镜头下 → 整体导出到 PC 剪辑。
+
+  ## 功能范围（编号对应用户需求）
+
+  - F0 拍摄计划：新建 / 列表 / 详情 / 重命名 / 删除；计划含名称、期数、描述、参考视频集合、镜头清单。
+  - F1 参考视频导入：从本地文件或相册导入竖版视频；一个计划可导入多个；记录时长、缩略图、副本路径。
+  - F2 参考镜头截取：播放过程中「标记起点」+「截取此刻」形成区间；截取完成弹命名卡，可命名、选标签；镜头列表可查看 / 改名 / 改标签 / 删除。
+  - F3 标签管理：内置「工人出镜 / 博主出镜 / 网络素材」，可增删改查。
+  - F4 多选汇总：从各参考视频的镜头中多选，汇总追加进当前计划，生成镜头序号。
+  - F5 拍摄执行：按镜头逐个进入；上半屏循环播放该镜头参考区间；下方「拍摄」按钮调用系统相机录像，录完自动返回并追加到该镜头的素材列表；素材可播放、收藏、删除。
+  - F6 本地归档：所有拍摄素材按「计划 / 序号_镜头名 / 素材文件」在本地保存；提供归档页展示文件夹结构与统计；支持整包导出（zip）与系统分享。
+
+  ## 技术范围
+
+  - React Native + Expo（TypeScript strict），expo-router，zustand，expo-video，expo-image-picker，expo-file-system，expo-sharing。
+  - 无后端、无登录、无云同步。
+  - 参考镜头以「源视频 + 起止毫秒」元数据存储，不重新编码视频。
+
+  ## 明确不做（首版）
+
+  - 不做视频剪辑、拼接、字幕、滤镜、转码。
+  - 不做账号、云同步、多人协作、社交分享到平台。
+  - 不做 App 内自建相机（首版按 confirmed 决策走系统相机）。
+  - 不做付费 / 订阅 / 埋点分析。
+
+acceptance_criteria:
+  - 能在新设备上创建拍摄计划，填写名称/期数/描述并出现在首页列表与「进行中」分组。
+  - 能从一个计划里导入 ≥2 个本地竖版视频，详情页显示参考视频数量与可播放行。
+  - 在参考视频播放过程中点「标记起点」再点「截取此刻」，可生成一个带起止时间的参考镜头，并完成命名与标签选择。
+  - 参考镜头列表能展示名称、标签、时长；能改名、改标签、删除。
+  - 能进入标签管理，新增一个自定义标签后回到截取页可见并可选中。
+  - 能在「选择参考镜头」多选 ≥2 个视频中的 ≥3 个镜头，一次性加入计划，镜头序号连续且不重复。
+  - 进入拍摄执行页，参考镜头在设定区间内循环播放，能暂停/重播，不会越过区间末尾继续播。
+  - 点「拍摄」能打开系统相机并录制视频，录完返回 App 后该素材立即出现在当前镜头素材列表顶部。
+  - 素材列表能播放单条素材、切换收藏、删除（删除有二次确认）。
+  - 归档页按「序号_镜头名」列出文件夹，每条素材文件落在对应目录；素材数为 0 的镜头也展示为空文件夹。
+  - 能导出 zip 并调起系统分享面板；解开后目录结构为「计划名/序号_镜头名/素材文件」。
+  - iOS 与 Android 两端均能完成「导入→截取→汇总→拍摄→归档→导出」全流程。
+  - 首页 / 详情 / 拆解 / 选择 / 拍摄 / 归档六个页面在视觉上与设计稿（shooting-plan.pen）的颜色、字号层级、圆角、主色保持一致。
+  - 冷启动后数据保持（计划、参考视频、镜头、素材元数据持久化），不重复导入已存在的文件。
+related:
+  repos: [fshot]
+target:
+  repo: fshot
+  repo_root: D:\fshot
+  artifact_root: D:\fshot\.ai
+constraints:
+  architecture_consistency:
+    mode: default
+    activated_by: none
+inputs:
+  asset_manifest: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/manifest.yaml
+  attachments:
+    - path: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/shooting-plan.pen
+      description: 用户提供的 pen.dev 设计稿（6 屏 390 宽手机画板 + 组件），实现须按此还原
+      source: conversation
+    - path: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/design-spec.md
+      description: 由设计稿派生的逐屏实现说明（节点 id / 文案 / 尺寸）
+      source: derived
+    - path: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/design-variables.json
+      description: 设计稿提取的颜色 / 字体 / 圆角 token 统计
+      source: derived
+  conversation_decisions:
+    - 推进模式 flow_mode: auto
+    - 技术栈: React Native + Expo（本机无 Flutter/Java/Android SDK）
+    - 拍摄方式: 系统相机（expo-image-picker launchCameraAsync），不使用 App 内自建相机
+    - 仓库初始化: D:\fshot 单仓
+visual_fidelity:
+  required: true
+  source: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/shooting-plan.pen
+  notes: 六个主屏必须与设计稿一致；设计稿未覆盖的新建表单、标签管理、空态、错误态允许按同一套 token 自洽设计。
+test_policy:
+  execution_mode: recommended
+  selected_by: human
+  selected_at: '2026-12-01T18:52:00+08:00'
+  categories:
+    lint: auto
+    typecheck: auto
+    unit: auto
+    build: auto
+    integration: skipped
+    e2e: human_run
+  external_side_effects: always_ask

@@ -1,0 +1,25 @@
+quality_profile:
+  languages: [typescript]
+  platforms: [react-native, ios, android]
+  frameworks: [expo]
+  skills:
+    code:
+      - typescript-vue-quality
+    self_test:
+      - typescript-vue-quality
+    review:
+      - typescript-vue-quality
+  include:
+    - app/**
+    - src/**
+    - "*.config.*"
+    - app.json
+    - package.json
+  exclude:
+    - node_modules/**
+    - .ai/**
+    - assets/**
+  notes: |
+    React Native + Expo 项目，仓库内没有 Vue 文件。typescript-vue-quality 只取其中的
+    TypeScript 类型安全 / 异步竞态 / 资源释放 / lint-typecheck-build 证据部分，
+    Vue 生命周期与响应式专项检查标记为 not_applicable。

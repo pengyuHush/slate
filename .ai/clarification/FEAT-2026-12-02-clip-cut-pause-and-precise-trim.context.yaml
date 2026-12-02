@@ -1,0 +1,59 @@
+spec_id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+version:
+  current: 0.1.0
+  target: 0.1.1
+  bump: patch
+  source: package.json
+questions:
+  - id: Q1
+    question: 命名结束后，用户点击播放时从哪里继续？
+    options:
+      - A: 从本次终点继续播放
+      - B: 停在暂停时的画面，点击后从该画面继续
+      - C: 回到本次起点再播放
+  - id: Q2
+    question: 取消命名时，视频和这次未保存的截取怎么处理？
+    options:
+      - A: 保持暂停，丢弃这次未保存区间，起点标记保留
+      - B: 取消后自动继续播放
+      - C: 保持暂停，并清空起点标记
+  - id: Q3
+    question: 起止点滑动微调用在哪些镜头上？
+    options:
+      - A: 只在本次截取确认时调整，已保存镜头仍只改名称和标签
+      - B: 已保存镜头也能重新拖起止点
+      - C: 本次截取和已保存镜头的编辑都要能拖，并带预览小窗
+  - id: Q4
+    question: 拖动起止点时，主画面和预览小窗怎么分工？
+    options:
+      - A: 主画面停在暂停帧，小窗单独显示正在拖的那个截点
+      - B: 不再另开小窗，主画面直接跳到正在拖的截点
+      - C: 主画面保持暂停，小窗同时显示起点和终点两帧
+answers:
+  - id: Q1
+    value: A
+    decided_by: human
+  - id: Q2
+    value: A
+    decided_by: human
+  - id: Q3
+    value: A
+    decided_by: human
+  - id: Q4
+    value: A
+    decided_by: human
+context: |
+  1. 合法截取后参考视频立即暂停。命名面板打开期间，主播放器不能被点成继续播放。
+  2. 保存成功后仍保持暂停，并把主播放头和下一刀的起点标记都放到本次终点。用户再点播放时，从该终点继续。
+  3. 取消命名：保持暂停，丢弃未保存区间，保留截取前的起点标记，主播放头留在暂停帧。
+  4. 起止点滑动只出现在本次新建截取的确认界面。已保存镜头的编辑仍只改名称和标签。
+  5. 拖动起点或终点时，主画面停在暂停帧；命名卡上方的小窗只显示正在拖的那一端的画面，并随滑动更新。
+  6. 松手后的起止时间就是保存进镜头的区间。短于 0.8 秒或超出视频范围时，沿用现有校验和提示，不写入镜头。
+  7. 不改拍摄、归档、导出，也不改级联删除。
+  8. Lesson LESSON-2026-12-01-delete-cascade-predicate 已扫描，与本需求无关，不进入强制 checklist。
+status: CLARIFIED
+lesson_scan:
+  paths:
+    - .ai/knowledge/lessons/LESSON-2026-12-01-delete-cascade-predicate.yaml
+  matched: []
+  no_match_reason: 该 Lesson 只约束级联删除的 id 集合过滤。本需求不改删除归属判断。

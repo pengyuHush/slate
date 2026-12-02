@@ -1,0 +1,707 @@
+schema_version: execution/v1
+spec_id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+version: 0.1.1
+iterations: []
+plan:
+  spec_id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+  version: 0.1.1
+  status: APPROVED
+  approval:
+    approver: human
+    approved_at: 2026-12-02T09:10:00.000Z
+    comment: 用户在计划审批中选择批准并开始编码。
+  estimate: 0.5d
+  cross_boundary: false
+  design_skipped: true
+  design_skip_reason: standard 且未显式开启 Design。交互已在 clarification context 里定死，沿用现有拆解页和命名卡。
+  affected_repos:
+    - fshot
+  affected_modules:
+    - app/plan/[planId]/reference/[refId].tsx
+    - src/components/ClipNameSheet.tsx
+    - src/components/ClipTrimControls.tsx
+    - src/domain/clip.ts
+    - src/domain/__tests__/clipRange.test.ts
+    - src/__tests__/screens.rtest.tsx
+  acceptance_coverage:
+    - 合法截取后立即暂停，命名期间不能点开播放：step-2
+    - 保存或取消后不自动播放，再点播放才继续：step-2
+    - 本次截取的起止点可滑动，松手结果用于保存：step-1、step-3
+    - 滑动时小窗显示正在拖的那一端：step-3
+    - 短于 0.8 秒或越界仍拒绝：step-1
+    - 保存后的起止时间与滑动结果一致，拍摄归档导出不变：step-3、step-4
+  risk:
+    - 预览小窗依赖第二次暂停的视频解码。Web 预览不能出真实画面，真机才能确认截点帧。
+    - 命名卡增高后，小屏可能需要卡内滚动，不能挡住保存按钮。
+    - 拖动过程中如果主播放器被 timeUpdate 改写 currentMs，会破坏「主画面停在暂停帧」。
+  out_of_scope:
+    - 已保存镜头的起止时间编辑
+    - 拍摄执行、归档、zip 导出
+    - 级联删除
+    - 重新编码或裁出新视频文件
+  matched_lessons: []
+  lesson_scan:
+    paths:
+      - .ai/knowledge/lessons/LESSON-2026-12-01-delete-cascade-predicate.yaml
+    no_match_reason: 只约束级联删除谓词。本计划不改删除归属，不写入强制 checklist。
+  knowledge_governance:
+    orchestrator:
+      repo: fshot
+      repo_root: D:\fshot
+      artifact_root: D:\fshot\.ai
+      target_branch: null
+      overview_path: null
+    repo_targets:
+      - repo: fshot
+        role: app
+        repo_root: D:\fshot
+        artifact_root: D:\fshot\.ai
+        target_branch: null
+        required: true
+        knowledge_path: .ai/knowledge/engineering/KNOWLEDGE-2026-12-01-fshot-shooting-plan-app.yaml
+        lesson_path: .ai/knowledge/lessons/LESSON-2026-12-01-delete-cascade-predicate.yaml
+  implementation_steps:
+    - id: step-1
+      repo: fshot
+      task: 在 domain/clip.ts 增加滑动起止点的纯函数。拖某一端时限制在视频时长内，并保持不短于 MIN_CLIP_MS。现有 checkRange 继续作为保存前校验。
+      files:
+        - src/domain/clip.ts
+        - src/domain/__tests__/clipRange.test.ts
+      self_test:
+        - id: test-step-1
+          command_or_steps: npm run test -- src/domain/__tests__/clipRange.test.ts
+          expected: 新增用例覆盖拖起点、拖终点、顶到视频头尾、以及不能拖到短于 0.8 秒；原有 resolveCutRange / checkRange 用例仍通过。
+          required: true
+      status: done
+    - id: step-2
+      repo: fshot
+      task: 拆解页在合法截取后立刻暂停。命名卡打开时播放按钮不恢复播放。取消时保持暂停、丢掉未保存区间、保留原起点标记。保存成功后把主播放头和起点标记都放到本次终点，并继续保持暂停。
+      files:
+        - app/plan/[planId]/reference/[refId].tsx
+      self_test:
+        - id: test-step-2
+          command_or_steps: npm run test:ui -- --testPathPattern=screens
+          expected: 拆解页仍能渲染。真实暂停和播放头落点由 step-4 的真机步骤确认；播放头规则抽成纯函数时并入 step-1。
+          required: true
+      status: done
+    - id: step-3
+      repo: fshot
+      task: 新建命名卡增加起止滑块，滑块上方放一个小预览窗。只在 create 模式显示。拖动时小窗 seek 到正在拖的那一端并保持暂停；主播放器不跟着跳。编辑已有镜头时不出现这组控件。
+      files:
+        - src/components/ClipTrimControls.tsx
+        - src/components/ClipNameSheet.tsx
+        - app/plan/[planId]/reference/[refId].tsx
+      self_test:
+        - id: test-step-3
+          command_or_steps: npm run typecheck && npm run lint && npm run test:ui -- --testPathPattern=screens
+          expected: 类型和 lint 通过；拆解页渲染不因命名卡新增控件而崩溃。小窗画面留到真机确认。
+          required: true
+      status: done
+    - id: step-4
+      repo: fshot
+      task: 保存时使用滑动后的区间，而不是点「截取此刻」时的原始区间。越界或短于 0.8 秒时沿用现有 Alert，不写入镜头。不改 store 的镜头字段结构。
+      files:
+        - app/plan/[planId]/reference/[refId].tsx
+        - src/__tests__/screens.rtest.tsx
+      self_test:
+        - id: test-step-4-unit
+          command_or_steps: npm run test
+          expected: vitest 全部通过，包含滑动区间被保存逻辑消费的纯函数用例。
+          required: true
+        - id: test-step-4-device
+          command_or_steps: 真机打开拆解页，截取一个镜头，确认视频停下；拖起点和终点，看小窗是否跟着变；保存后再点播放，应从终点继续。再截一次并取消，视频仍暂停，起点标记还在。
+          expected: 与澄清结论 1 到 6 一致。Web 预览可以看布局，不作为画面验收。
+          required: true
+          side_effect: device
+      status: done
+  self_test_plan:
+    - id: test-step-1
+      step: step-1
+      command_or_steps: npm run test -- src/domain/__tests__/clipRange.test.ts
+      expected: 拖动边界的纯函数用例通过，旧区间用例不回退。
+      required: true
+    - id: test-step-2
+      step: step-2
+      command_or_steps: npm run test:ui -- --testPathPattern=screens
+      expected: 拆解页渲染通过。真实暂停不在这里证明。
+      required: true
+    - id: test-step-3
+      step: step-3
+      command_or_steps: npm run typecheck && npm run lint && npm run test:ui -- --testPathPattern=screens
+      expected: 类型、lint、拆解页渲染通过。
+      required: true
+    - id: test-step-4-unit
+      step: step-4
+      command_or_steps: npm run test
+      expected: 全部 vitest 通过。
+      required: true
+    - id: test-step-4-device
+      step: step-4
+      command_or_steps: 真机确认暂停、小窗预览、从终点继续、取消后仍暂停。
+      expected: 与 context.yaml 的六条结论一致。
+      required: true
+      side_effect: device
+  quality_profile_note: typescript-vue-quality 已绑定。编码和自测只取 TypeScript、异步和资源释放检查。仓库没有 Vue，Vue 生命周期检查记 not_applicable。
+  test_layout_note: 领域测试继续放 src/domain/__tests__/clipRange.test.ts。界面冒烟继续放已有的 src/__tests__/screens.rtest.tsx。不新建业务文件旁的测试。
+  test_policy:
+    execution_mode: recommended
+    selected_by: human
+    selected_at: 2026-12-02T09:12:00.000Z
+    categories:
+      lint: auto
+      typecheck: auto
+      unit: auto
+      build: skipped
+      integration: skipped
+      e2e: human_run
+    external_side_effects: always_ask
+    note: 用户要求挂起真机验收并继续后续步骤。自动项按推荐测试执行，真机留到最后检查。
+quality:
+  code:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+      stage: code
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - app/plan/[planId]/reference/[refId].tsx
+        - src/components/ClipNameSheet.tsx
+        - src/components/ClipTrimControls.tsx
+        - src/domain/clip.ts
+        - src/domain/__tests__/clipRange.test.ts
+        - src/__tests__/screens.rtest.tsx
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - app/plan/[planId]/reference/[refId].tsx
+            - src/components/ClipNameSheet.tsx
+            - src/components/ClipTrimControls.tsx
+            - src/domain/clip.ts
+            - src/domain/__tests__/clipRange.test.ts
+            - src/__tests__/screens.rtest.tsx
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+      stage: code
+      adapter_results:
+        - adapter_api: quality-adapter/v1
+          result: not_configured
+          evidence:
+            - .ai/skills/registry.yaml 没有这个适配器，机器门禁记为 not_configured。
+            - 人工仍跑过 npm run typecheck、npm run lint、npm run test（79 通过）、npm run test:ui（16 通过）。
+  self_test:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+      stage: self_test
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - app/plan/[planId]/reference/[refId].tsx
+        - src/components/ClipNameSheet.tsx
+        - src/components/ClipTrimControls.tsx
+        - src/domain/clip.ts
+        - src/domain/__tests__/clipRange.test.ts
+        - src/__tests__/screens.rtest.tsx
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - app/plan/[planId]/reference/[refId].tsx
+            - src/components/ClipNameSheet.tsx
+            - src/components/ClipTrimControls.tsx
+            - src/domain/clip.ts
+            - src/domain/__tests__/clipRange.test.ts
+            - src/__tests__/screens.rtest.tsx
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+      stage: self_test
+      adapter_results:
+        - adapter_api: quality-adapter/v1
+          result: not_configured
+          evidence:
+            - registry 中没有 typescript-vue-quality，机器结果记 not_configured。
+            - 自测命令已执行：lint、typecheck、vitest 79、jest 16，均为通过。
+  review:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+      stage: review
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - app/plan/[planId]/reference/[refId].tsx
+        - src/components/ClipNameSheet.tsx
+        - src/components/ClipTrimControls.tsx
+        - src/domain/clip.ts
+        - src/domain/__tests__/clipRange.test.ts
+        - src/__tests__/screens.rtest.tsx
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - app/plan/[planId]/reference/[refId].tsx
+            - src/components/ClipNameSheet.tsx
+            - src/components/ClipTrimControls.tsx
+            - src/domain/clip.ts
+            - src/domain/__tests__/clipRange.test.ts
+            - src/__tests__/screens.rtest.tsx
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+      stage: review
+      adapter_results:
+        - adapter_api: quality-adapter/v1
+          result: not_configured
+          evidence:
+            - registry 中没有 typescript-vue-quality。
+            - Review 使用已有 lint、typecheck、vitest 79、jest 16 作为证据，不把未配置适配器记成 pass。
+self_test:
+  result: pass_with_waiver
+  evidence_level: mixed
+  manual_override: true
+  waived_items:
+    - id: test-step-4-device
+      reason: 用户原话要求挂起真机验收，先继续后续步骤，最后再检查。
+      residual_risk: 暂停、截点小窗和从终点继续播放还没有在真机上看到。如果暂停后的 seek 不刷新画面，滑块只会改时间、小窗仍是旧帧。
+      evidence: 对话：挂起，继续后边的步骤。最后我再检查。
+  risk_acceptor: human
+  checks:
+    - id: lint
+      kind: lint
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npm run lint 退出码 0
+      skip_reason: null
+    - id: typecheck
+      kind: typecheck
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npm run typecheck 退出码 0
+      skip_reason: null
+    - id: unit
+      kind: unit
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npm run test：11 files / 79 tests passed
+      skip_reason: null
+    - id: ui
+      kind: unit
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npm run test:ui：2 suites / 16 tests passed
+      skip_reason: null
+    - id: test-step-4-device
+      kind: e2e
+      required: true
+      execution: human_run
+      side_effect: device
+      result: skipped
+      evidence: 用户要求挂起到流程末尾再检查
+      skip_reason: 用户要求挂起真机验收，先继续后续步骤。
+  step_results:
+    - step: step-1
+      test: test-step-1
+      result: pass
+      evidence: vitest clipRange.test.ts 含 moveTrimEdge / playbackAfterNaming
+    - step: step-2
+      test: test-step-2
+      result: pass
+      evidence: jest screens 拆解页仍渲染
+    - step: step-3
+      test: test-step-3
+      result: pass
+      evidence: typecheck、lint、screens 通过
+    - step: step-4
+      test: test-step-4-unit
+      result: pass
+      evidence: vitest 79 passed
+    - step: step-4
+      test: test-step-4-device
+      result: skipped
+      evidence: 挂起到最后检查
+      note: waiver test-step-4-device
+  git_scope: 业务改动限于计划中的 6 个代码文件。仓库尚无提交，其余文件是既有未提交内容。
+  encoding_check: 抽查 clip.ts、ClipTrimControls.tsx、reference 页，没有 ??? 或乱码。
+  global_css: 未改 theme/design.ts，也没有全局 CSS。不触发 global-css-impact-check。
+  allows_review: true
+trace_review:
+  selection: selected
+  selected_by: human
+  selected_at: 2026-12-02T09:13:18.312Z
+  skip_reason: null
+  manifest:
+    schema_version: impact-trace-manifest/v1
+    spec_id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+    api: impact-trace/v1
+    changed_files:
+      - app/plan/[planId]/reference/[refId].tsx
+      - src/components/ClipNameSheet.tsx
+      - src/components/ClipTrimControls.tsx
+      - src/domain/clip.ts
+      - src/domain/__tests__/clipRange.test.ts
+      - src/__tests__/screens.rtest.tsx
+    detected_languages:
+      - typescript
+    risk_level: medium
+    risk_triggers:
+      - id: shared-state
+        severity: medium
+        files:
+          - src/components/ClipNameSheet.tsx
+          - src/components/ClipTrimControls.tsx
+    required_analysis:
+      - changed-symbols
+      - callers-and-importers
+      - public-contracts
+      - affected-tests
+  result:
+    schema_version: impact-trace-result/v1
+    api: impact-trace/v1
+    spec_id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+    result: clean
+    analyzed_files:
+      - app/plan/[planId]/reference/[refId].tsx
+      - src/components/ClipNameSheet.tsx
+      - src/components/ClipTrimControls.tsx
+      - src/components/LoopVideo.tsx
+      - src/domain/clip.ts
+      - src/domain/__tests__/clipRange.test.ts
+      - src/__tests__/screens.rtest.tsx
+      - src/store/index.ts
+      - app/(tabs)/materials.tsx
+      - app/plan/[planId]/shoot/[shotId].tsx
+    changed_symbols:
+      - moveTrimEdge
+      - canResumePlayback
+      - playbackAfterNaming
+      - ClipTrimControls
+      - ClipNameSheet.trim
+      - ReferenceBreakdownScreen.onCut
+    affected_modules:
+      - src/store/index.ts
+      - app/(tabs)/materials.tsx
+      - app/plan/[planId]/shoot/[shotId].tsx
+    findings: []
+    suggested_regressions:
+      - 编辑已有镜头仍只改名称和标签，保存后起止时间不变。
+      - 拍摄页仍按镜头已有起止时间循环，不出现截取滑块。
+      - 素材页预览仍能播放，不受拆解页暂停逻辑影响。
+    residual_risks:
+      - 真机上的暂停和小窗预览仍是挂起项，这次溯源不能代替那次验收。
+review:
+  result: pass
+  reviewed_at: 2026-12-02T09:20:00.000Z
+  acceptance_results:
+    - id: pause-on-cut
+      result: pass
+      evidence: onCut 在 checkRange 通过后 pause，并把 playing 设为 false。
+    - id: stay-paused
+      result: pass
+      evidence: 命名期间 canResumePlayback 为 false；保存和取消都走 playbackAfterNaming，playing 保持 false。
+    - id: trim-edges
+      result: pass
+      evidence: moveTrimEdge 单测覆盖提前、收短、顶到末尾。
+    - id: preview-window
+      result: pass
+      evidence: ClipTrimControls 在滑块上方挂暂停的 LoopVideo，startMs 跟当前拖动端。
+    - id: min-duration
+      result: pass
+      evidence: 滑块停在 0.8 秒边界；保存前再次 checkRange，store.createClip 仍会拒绝非法区间。
+    - id: device-preview
+      result: waived
+      evidence: 真机画面按用户要求挂起，记在 self_test waived_items。
+  core_checks:
+    - id: scope
+      result: pass
+      evidence: 业务文件就是计划里的 6 个。仓库没有提交，git diff 把已跟踪的 5 个文件显示成整文件新增；ClipTrimControls.tsx 仍是未跟踪新文件。
+    - id: logic
+      result: pass
+      evidence: 取消时不 seek；保存时 seek 到终点并改起点标记。保存中忽略取消。
+    - id: errors
+      result: pass
+      evidence: 非法区间沿用原提示；抽帧失败写入 sheetError。
+    - id: contract
+      result: pass
+      evidence: ClipNameSheet.trim 是可选的。镜头字段仍是 startMs/endMs。
+    - id: debug-residue
+      result: pass
+      evidence: 新代码没有 console.log 或 debugger。
+    - id: encoding
+      result: pass
+      evidence: 中文注释抽查没有 ??? 或乱码。
+    - id: lesson
+      result: pass
+      evidence: 级联删除 Lesson 与本次无关，工程笔记里写了 not_applicable。
+    - id: trace
+      result: pass
+      evidence: trace_review.result 为 clean。store、拍摄页、素材页用的符号没有改签名。
+  quality_skill_results:
+    - adapter_id: typescript-vue-quality
+      result: not_configured
+      evidence: 仓库 registry 没有这个适配器。lint、typecheck、vitest、jest 已作为通用证据通过。
+  blockers: []
+  residual_risks:
+    - 真机上的暂停帧和小窗是否跟着滑块更新，仍等最后人工检查。
+    - 命名卡限高 72% 并改成可滚动，编辑已有镜头时卡片比以前矮，保存按钮可能要滑一下才看到。
+  sdlc_next:
+    allow_knowledge: true
+    global_css_impact_check: 未改 theme 或全局 CSS，不执行。
+    knowledge_candidate: 截取时用第二个暂停播放器做截点预览，不落盘缩略图。
+    lesson_candidate: 没有新的缺陷根因。渲染期写 ref 已被 lint 拦住，不单独立 Lesson。
+    iteration: false
+decisions:
+  knowledge:
+    schema_version: document-decision/v1
+    spec_id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+    document_type: engineering
+    action: create
+    reason: 价值总分 7，用户选择新建。记录暂停时机和第二个播放器预览截点的取舍。
+    target: .ai/knowledge/engineering/FEAT-2026-12-02-clip-cut-pause-and-precise-trim.yaml
+    sources: []
+    evidence:
+      - npm run test 79 passed
+      - Review result pass
+    decided_by: human
+    decided_at: 2026-12-02T09:16:00.000Z
+    override_reason: null
+  lesson:
+    schema_version: document-decision/v1
+    spec_id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+    document_type: lesson
+    action: skip
+    reason: 没有可预防的缺陷根因，凑不出两条以上的检查清单。用户确认不写 Lesson。
+    target: null
+    sources:
+      - .ai/knowledge/lessons/LESSON-2026-12-01-delete-cascade-predicate.yaml
+    evidence:
+      - 级联删除 Lesson 与截取交互无关
+      - 渲染期写 ref 已由 eslint react-hooks/refs 拦住
+    decided_by: human
+    decided_at: 2026-12-02T09:16:00.000Z
+    override_reason: null
+  document:
+    schema_version: document-decision/v1
+    spec_id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+    document_type: feature
+    action: update
+    reason: README 和功能说明仍写成截取后继续播放，和现在的暂停、拖动预览不一致。
+    target: README.md
+    sources:
+      - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+    evidence:
+      - README 第 3 条已改成截取后暂停并可拖起止点
+      - 功能说明的拆参考镜头步骤已同步
+    decided_by: human
+    decided_at: 2026-12-02T09:16:00.000Z
+    override_reason: null
+lesson_eligibility:
+  eligible: false
+  reason: 这是新增交互，不是一次已定位根因的缺陷。现有 lint 已经挡住渲染期写 ref，不需要再写 Lesson。
+closure:
+  mode: apply
+  delete: []
+  archive: []
+  excluded_from_commit:
+    - .ai/state/sessions/
+    - .ai/state/leases/
+    - .ai/state/locks/
+    - .ai/state/_active.json
+  status: CLOSURE_READY
+commit_finalize:
+  message: |-
+    feat(fshot): 纳入拍摄计划助手，并让截取时可暂停微调
+
+    仓库还没有任何提交，现有 App 与这次截取改动需要放在同一次提交里。截取完成后视频保持暂停，命名时可以拖动起止点，并用小窗预览正在拖动的画面。
+  diff_fingerprint: sha256:127733ce6355bf79e78c029db2e1797ea5f70584221336049add213b1c8ea6af
+  included_paths:
+    - .ai/README.md
+    - .ai/approvals/.gitkeep
+    - .ai/archive/.gitkeep
+    - .ai/archive/FEAT-2026-12-01-shooting-plan-assistant/design-rounds/round-1.md
+    - .ai/clarification/.gitkeep
+    - .ai/clarification/FEAT-2026-12-01-shooting-plan-assistant.context.yaml
+    - .ai/clarification/FEAT-2026-12-02-clip-cut-pause-and-precise-trim.context.yaml
+    - .ai/designs/.gitkeep
+    - .ai/designs/FEAT-2026-12-01-shooting-plan-assistant/design.md
+    - .ai/designs/FEAT-2026-12-01-shooting-plan-assistant/design.yaml
+    - .ai/iterations/.gitkeep
+    - .ai/knowledge/engineering/.gitkeep
+    - .ai/knowledge/engineering/FEAT-2026-12-02-clip-cut-pause-and-precise-trim.yaml
+    - .ai/knowledge/engineering/KNOWLEDGE-2026-12-01-fshot-shooting-plan-app.yaml
+    - .ai/knowledge/feature-introduction/.gitkeep
+    - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+    - .ai/knowledge/feature-introduction/feature-index.md
+    - .ai/knowledge/lessons/.gitkeep
+    - .ai/knowledge/lessons/LESSON-2026-12-01-delete-cascade-predicate.yaml
+    - .ai/knowledge/overall-content/.gitkeep
+    - .ai/knowledge/overall-content/project-overview.md
+    - .ai/notes/.gitkeep
+    - .ai/notes/FEAT-2026-12-01-shooting-plan-assistant.note.md
+    - .ai/notes/FEAT-2026-12-02-clip-cut-pause-and-precise-trim.note.md
+    - .ai/notes/preview/web-home.png
+    - .ai/notes/preview/web-plan-detail.png
+    - .ai/notes/self-test-manual.md
+    - .ai/notes/tools/check-design-tokens.mjs
+    - .ai/notes/tools/extract-pen-tokens.mjs
+    - .ai/notes/tools/pen-render.mjs
+    - .ai/notes/visual-conformance.md
+    - .ai/plans/.gitkeep
+    - .ai/plans/FEAT-2026-12-01-shooting-plan-assistant.execution.yaml
+    - .ai/plans/FEAT-2026-12-02-clip-cut-pause-and-precise-trim.execution.yaml
+    - .ai/quality-profile.yaml
+    - .ai/shared-assets/.gitkeep
+    - .ai/skills/.gitkeep
+    - .ai/skills/external/.gitkeep
+    - .ai/spec-assets/.gitkeep
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/manifest.yaml
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/design-spec.md
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/design-variables.json
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/01-e2RLo.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/02-I0TK6s.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/03-uoIh5.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/04-V44Nwd.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/05-LNAim.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/06-I2zIO.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/07-HUZCI.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/08-yT7GK.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/09-ZdGus.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/10-wo6mr.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/11-sQSpS.png
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/01-e2RLo.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/02-I0TK6s.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/03-uoIh5.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/04-V44Nwd.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/05-LNAim.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/06-I2zIO.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/07-HUZCI.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/08-yT7GK.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/09-ZdGus.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/10-wo6mr.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/11-sQSpS.html
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/frames.json
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/screens/generated-1.jpg
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/screens/generated-2.jpg
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/screens/generated-3.jpg
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/screens/generated-4.jpg
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/screens/generated-5.jpg
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/screens/generated.jpg
+    - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/shooting-plan.pen
+    - .ai/specs/.gitkeep
+    - .ai/specs/FEAT-2026-12-01-shooting-plan-assistant.yaml
+    - .ai/specs/FEAT-2026-12-02-clip-cut-pause-and-precise-trim.yaml
+    - .ai/state/.gitkeep
+    - .ai/state/FEAT-2026-12-01-shooting-plan-assistant.state.json
+    - .ai/state/FEAT-2026-12-02-clip-cut-pause-and-precise-trim.state.json
+    - .ai/ux-scripts/.gitkeep
+    - .gitignore
+    - README.md
+    - app.json
+    - app/(tabs)/_layout.tsx
+    - app/(tabs)/index.tsx
+    - app/(tabs)/library.tsx
+    - app/(tabs)/materials.tsx
+    - app/(tabs)/me.tsx
+    - app/+html.tsx
+    - app/_layout.tsx
+    - app/plan/[planId]/archive.tsx
+    - app/plan/[planId]/index.tsx
+    - app/plan/[planId]/reference/[refId].tsx
+    - app/plan/[planId]/select-clips.tsx
+    - app/plan/[planId]/shoot/[shotId].tsx
+    - app/plan/new.tsx
+    - app/tags.tsx
+    - assets/android-icon-background.png
+    - assets/android-icon-foreground.png
+    - assets/android-icon-monochrome.png
+    - assets/favicon.png
+    - assets/icon.png
+    - assets/splash-icon.png
+    - eas.json
+    - eslint.config.js
+    - jest.setup.ts
+    - metro.config.js
+    - package-lock.json
+    - package.json
+    - src/__tests__/screens.rtest.tsx
+    - src/__tests__/tabBar.rtest.tsx
+    - src/components/ClipCard.tsx
+    - src/components/ClipNameSheet.tsx
+    - src/components/ClipTrimControls.tsx
+    - src/components/FolderCard.tsx
+    - src/components/LoopVideo.tsx
+    - src/components/MaterialRow.tsx
+    - src/components/PlanRow.tsx
+    - src/components/PrimaryButton.tsx
+    - src/components/ScreenShell.tsx
+    - src/components/SectionHeader.tsx
+    - src/components/TabItem.tsx
+    - src/components/TagChip.tsx
+    - src/components/Teleprompter.tsx
+    - src/components/Timeline.tsx
+    - src/domain/__tests__/cascade.test.ts
+    - src/domain/__tests__/clipRange.test.ts
+    - src/domain/__tests__/exportTree.test.ts
+    - src/domain/__tests__/shotIndex.test.ts
+    - src/domain/cascade.ts
+    - src/domain/clip.ts
+    - src/domain/exportTree.ts
+    - src/domain/format.ts
+    - src/domain/ids.ts
+    - src/domain/shot.ts
+    - src/domain/types.ts
+    - src/lib/__tests__/atomicWrite.test.ts
+    - src/lib/__tests__/export.test.ts
+    - src/lib/__tests__/permissions.test.ts
+    - src/lib/__tests__/thumbs.test.ts
+    - src/lib/__tests__/zip-nodefs.test.ts
+    - src/lib/__tests__/zip.test.ts
+    - src/lib/camera.ts
+    - src/lib/db.ts
+    - src/lib/export.ts
+    - src/lib/fs.ts
+    - src/lib/permission-alert.ts
+    - src/lib/permissions.ts
+    - src/lib/thumbs.ts
+    - src/lib/video.ts
+    - src/lib/web-demo.ts
+    - src/lib/web-file-system.ts
+    - src/lib/web-video-thumbnails.ts
+    - src/lib/zip.ts
+    - src/store/__tests__/store.test.ts
+    - src/store/index.ts
+    - src/theme/design.ts
+    - tsconfig.json
+    - vitest.config.ts
+  excluded_paths:
+    - .ai/state/_active.json
+    - .ai/state/sessions/
+    - .ai/state/leases/
+    - .ai/state/locks/
+  status: valid

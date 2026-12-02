@@ -1,0 +1,92 @@
+schema_version: kdd-knowledge/v1
+id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+spec_id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+title: 参考镜头截取后暂停，并用第二个播放器预览截点
+document_type: engineering
+summary: 合法截取后主视频保持暂停。新建命名卡里用滑块改起止时间，小窗是另一个暂停的播放器，只显示正在拖的那一端。镜头仍只存起止毫秒，不裁视频。
+what_happened: |
+  拆解页原来在截取成功后继续播放，起止时间只由点击瞬间决定。
+  现在合法截取后立刻暂停。命名卡打开时，主播放按钮和时间轴不再改主画面。
+  保存后播放头和下一刀起点都落到本次终点，并继续暂停。取消则丢弃未保存区间，保留原起点标记，播放头不动。
+  起止微调只出现在新建截取。拖某一端时另一端不动，区间不会短于 0.8 秒。
+  预览不落盘缩略图。小窗复用 LoopVideo，autoPlay 关闭，startMs 跟着当前拖动端。
+  渲染期间写 ref 会被 react-hooks/refs 拦住，所以滑块用触摸坐标直接计算，不在渲染里同步 ref。
+modules:
+  - app/plan/[planId]/reference/[refId].tsx
+  - src/components/ClipTrimControls.tsx
+  - src/components/ClipNameSheet.tsx
+  - src/domain/clip.ts
+repos:
+  - fshot
+symbols:
+  - src/domain/clip.ts#moveTrimEdge
+  - src/domain/clip.ts#playbackAfterNaming
+  - src/components/ClipTrimControls.tsx#ClipTrimControls
+contracts:
+  - 参考镜头仍是源视频上的 startMs/endMs，store.createClip 继续用 checkRange 拒绝过短或越界区间
+tags:
+  - clip-extraction
+  - reference-video
+  - preview
+authority: draft
+valid_from: 0.1.1
+valid_until: null
+supersedes: []
+refs:
+  - .ai/specs/FEAT-2026-12-02-clip-cut-pause-and-precise-trim.yaml
+  - .ai/clarification/FEAT-2026-12-02-clip-cut-pause-and-precise-trim.context.yaml
+  - .ai/notes/FEAT-2026-12-02-clip-cut-pause-and-precise-trim.note.md
+evidence:
+  - npm run test：11 files / 79 tests passed，含 moveTrimEdge 与 playbackAfterNaming
+  - npm run test:ui：16 tests passed
+  - Review result pass，真机预览仍是挂起项
+content_hash: sha256:63dcf5cb2b9e7e3444fc16db0b9455d64ec7dc4e061bf1a19c0a8876972103d8
+scope: single-repo
+provenance:
+  spec_id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+  repo: fshot
+  branch: null
+  commit: null
+  target_branch: null
+  merged_to_target: false
+  reviewed_at: 2026-12-02T09:14:13.045Z
+  reviewed_by: ai
+  confirmation_blocker: 仓库还没有任何提交，无法把知识确认到目标分支。
+value_assessment:
+  schema_version: knowledge-value/v2
+  difficulty: standard
+  dimensions:
+    business_impact:
+      score: 2
+      evidence: 截取是主流程。暂停和微调直接改变用户怎么定一个镜头。
+    reuse_scope:
+      score: 1
+      evidence: 只服务拆解页的新建截取，编辑已有镜头不走这套控件。
+    technical_novelty:
+      score: 1
+      evidence: 小窗用第二个暂停播放器 seek，而不是把截点帧落盘。
+    recurrence_risk:
+      score: 1
+      evidence: 以后再做时间轴拖动时，容易再在渲染期间写 ref。
+    contract_scope:
+      score: 0
+      evidence: 镜头字段和 store.createClip 的校验没有变。
+    evidence_quality:
+      score: 1
+      evidence: 有单测、渲染测试和 Review。真机画面另有挂起记录。
+    durability:
+      score: 1
+      evidence: 这是 0.1.1 的交互，不是临时开关。
+    duplication_penalty:
+      score: 0
+      evidence: 已有整包说明没有写暂停和截点预览。
+  total: 7
+  mandatory_review: false
+  assessed_at: 2026-12-02T09:14:21.000Z
+  assessed_by: ai
+source:
+  code_note: .ai/notes/FEAT-2026-12-02-clip-cut-pause-and-precise-trim.note.md
+  self_test: .ai/plans/FEAT-2026-12-02-clip-cut-pause-and-precise-trim.execution.yaml
+  review: .ai/plans/FEAT-2026-12-02-clip-cut-pause-and-precise-trim.execution.yaml
+orchestrator_ref: null
+repo_facts: []

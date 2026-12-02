@@ -1,0 +1,138 @@
+spec_id: FEAT-2026-12-01-shooting-plan-assistant
+version: 0.1.0
+questions:
+  - id: Q1
+    question: 底部四个 Tab（首页 / 镜头库 / 素材 / 我的）首版做到什么程度？
+    reason: 设计稿只完整表达了首页，其余三个 Tab 无画板，直接影响页面数量与 Plan 工作量。
+    evidence:
+      - source: ui-design/shooting-plan.pen
+        fact: Tab Bar 有 4 个 item（ref JN80x），但只有首页画板 I2zIO 有内容。
+    options:
+      - value: minimal-four-tabs
+        label: 四个 Tab 都做最小版
+        provenance: exact
+      - value: home-only
+        label: 只做首页
+        provenance: inferred
+  - id: Q2
+    question: 拍摄执行页的「提词」首版是否实现，以及显示时机？
+    reason: 设计稿有「提词」按钮但无提词页面；且已确认走系统相机，录制时 App 无法叠加文字。
+    evidence:
+      - source: ui-design/shooting-plan.pen
+        fact: 拍摄执行画板 wo6mr 有「提词」按钮 PCMnO / 文案「提词」Jm0nP，无对应页面。
+      - source: conversation
+        fact: 相机方式已确定为 expo-image-picker launchCameraAsync（系统相机）。
+    options:
+      - value: preview-window
+        label: 预览区小窗提词
+        provenance: exact
+      - value: pre-shoot-fullscreen
+        label: 拍前全屏提词
+        provenance: inferred
+  - id: Q3
+    question: 导出到 PC 的落地方式？
+    reason: iOS 无「直接导出到电脑」能力，决定导出实现与验收路径。
+    evidence:
+      - source: ui-design/shooting-plan.pen
+        fact: 画板 sQSpS 有「导出到电脑」IG2vK、「隔空投送 / 微信发送」sZaMP、提示「导出为 zip」E7PwzT。
+    options:
+      - value: zip-and-share
+        label: zip + 系统分享
+        provenance: exact
+  - id: Q4
+    question: 删除拍摄计划时如何处理已拍素材文件？
+    reason: 涉及本地文件清理与数据安全，必须明确验收。
+    evidence:
+      - source: spec
+        fact: F6 要求素材按「计划 / 序号_镜头名 / 文件」落盘。
+    options:
+      - value: delete-with-materials
+        label: 连素材一起删（二次确认）
+        provenance: exact
+  - id: Q5
+    question: 导入参考视频时是否复制副本到 App 内部存储？
+    reason: 决定参考视频失效风险与磁盘占用，影响数据模型（源 URI vs 副本 URI）。
+    evidence:
+      - source: spec
+        fact: F1 要求「一个计划可以导入多个」参考视频并长期可用。
+    options:
+      - value: copy-into-sandbox
+        label: 复制副本
+        provenance: exact
+  - id: Q6
+    question: 参考镜头是否跨计划共享？
+    reason: 决定数据模型是「镜头属于参考视频」还是「全局镜头资产」，影响多选汇总与镜头库 Tab。
+    evidence:
+      - source: spec
+        fact: F4 描述「从各个参考视频中可以多选参考镜头…汇总到拍摄计划中」。
+    options:
+      - value: plan-scoped
+        label: 计划内隔离
+        provenance: exact
+  - id: Q7
+    question: 首版语言范围？
+    reason: 决定是否引入 i18n 框架与文案组织方式。
+    evidence:
+      - source: ui-design/shooting-plan.pen
+        fact: 全部文案为中文。
+    options:
+      - value: zh-only
+        label: 仅中文
+        provenance: exact
+answers:
+  - id: Q1
+    value: minimal-four-tabs
+    summary: 首页完整；镜头库=跨计划参考镜头汇总浏览；素材=跨计划素材汇总；我的=标签管理 + 存储信息 + 关于。
+  - id: Q2
+    value: preview-window
+    summary: 在拍摄执行页预览区下方做一个可折叠的小窗提词，文字手动输入，可调字号与滚动速度、可暂停；录制时系统相机无法叠加文字，属已知限制。
+  - id: Q3
+    value: zip-and-share
+    summary: 素材留在 App 沙盒，导出时打包 zip 并调系统分享面板（隔空投送 / 微信 / 存到文件），PC 端解压。
+  - id: Q4
+    value: delete-with-materials
+    summary: 删除计划需二次确认，并物理删除该计划名下所有素材文件与参考视频副本。
+  - id: Q5
+    value: copy-into-sandbox
+    summary: 导入时把视频复制到 App 沙盒目录，源文件删除不影响计划；副本路径入库。
+  - id: Q6
+    value: plan-scoped
+    summary: 参考视频属于计划，镜头属于参考视频；镜头库 Tab 只做全局只读浏览，不支持跨计划汇总。
+  - id: Q7
+    value: zh-only
+    summary: 界面文案写死中文，不引入 i18n 框架。
+context: |
+  ## 结论（供 Design / Planner 直接消费）
+
+  ### 页面与导航（6 主屏 + 4 个补齐页）
+  - 主屏按设计稿：首页·拍摄计划(I2zIO)、拍摄计划详情(HUZCI)、参考视频拆解(yT7GK)、选择参考镜头(ZdGus)、拍摄执行·镜头(wo6mr)、拍摄完成·导出(sQSpS)。
+  - 补齐页：新建/编辑计划表单、标签管理、空态/错误态、导出进度。
+  - 底部四 Tab 最小实现：
+    - 首页：计划列表 + 进行中 Hero + 新建入口（设计稿完整表达）。
+    - 镜头库：跨计划只读聚合，按参考视频分组展示全部参考镜头，可播放（只读，不提供跨计划汇总入口）。
+    - 素材：跨计划只读聚合，按计划/镜头分组，可播放与取消收藏。
+    - 我的：标签管理入口、存储占用统计、导出入口、关于。
+
+  ### 数据模型要点
+  - Plan 1—N ReferenceVideo（导入时复制到沙盒，存副本 URI + 时长 + 缩略图 + 原名）。
+  - ReferenceVideo 1—N Clip（`startMs`/`endMs`/`name`/`tagId`），不物理裁剪，播放时按区间 seek + 到点暂停/循环。
+  - Plan 1—N Shot（从 Clip 汇总而来，独立副本：序号 + 名称 + 标签 + 参考区间 + 来源视频）。
+  - Shot 1—N Material（拍摄产出文件路径 + 时长 + createdAt + favorite）。
+  - Tag 全局表：内置「工人出镜 / 博主出镜 / 网络素材」，可增删改查；删除标签时引用它的镜头回退为「无标签」。
+  - 全部持久化本地（推荐的实现：zustand + JSON 快照到 expo-file-system 或 expo-sqlite；Design 阶段定稿）。
+
+  ### 关键交互
+  - 参考镜头截取：播放中点「标记起点」记录起点；点「截取此刻」以「当前位置 - 起点」为区间；若未标记起点，则以上次截取结束位置或 0 为起点。保存走命名卡。
+  - 多选汇总：跨参考视频多选，按选择顺序追加；镜头序号全局递增，不复用已删序号。
+  - 拍摄：`launchCameraAsync({ mediaTypes: video, videoMaxDuration, quality })` → 返回 `assets[0].uri` → 复制到素材目录 → 入库 → 列表置顶。
+  - 拍摄页进入即循环播放参考区间；到 `endMs` 回到 `startMs`；离开页面停止播放并释放资源。
+  - 「下一个」按镜头序号前进；最后一个镜头后进入归档页。
+
+  ### 已知限制（必须写进实现说明与验收备注）
+  1. iOS 不允许第三方 App 拉起系统相机后取回文件，因此使用系统相机面板（`launchCameraAsync`）：iOS 上是系统相机 UI、Android 上是系统相机 App，两者都能返回文件。
+  2. 录制时无法叠加提词文字，提词只在 App 页内（预览区小窗）可见。
+  3. 参考镜头依赖源视频区间；若源视频副本被清理，镜头失效，导入时已复制副本降低该风险。
+
+  ### 非目标
+  - 不做视频剪辑/转码/字幕/滤镜；不做账号、云同步、社交发布；不做 App 内自建相机；仅中文。
+status: CLARIFIED

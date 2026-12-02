@@ -1,0 +1,85 @@
+id: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+version:
+  current: 0.1.0
+  target: 0.1.1
+  bump: patch
+  source: package.json
+title: 截取参考镜头时可暂停，并精确调整起止位置
+type: feature
+priority: P1
+status: READY_TO_COMMIT
+tags:
+  - clip-extraction
+  - reference-video
+  - timeline
+  - ClipNameSheet
+  - LoopVideo
+reporter: wupen
+created: 2026-12-02
+difficulty:
+  level: standard
+  decided_by: human
+  reason: 只改当前仓的参考镜头截取交互，不改架构和公共导出契约；但暂停时机、继续播放位置、微调入口和截点预览会改变验收，需要先澄清再规划。
+description: |
+  ## 背景
+
+  父规格 FEAT-2026-12-01-shooting-plan-assistant 已实现参考视频拆解：播放中点「标记起点」，再点「截取此刻」生成区间，并弹出命名面板。
+  当前实现里，区间合法后视频继续播放，用户是在画面还在动的时候填写名称和标签。
+  起点和终点只由点击瞬间的播放进度决定，偏早或偏晚时无法再拖一下。
+
+  父规格处于 READY_TO_COMMIT，状态机不能回退。本规格只承接这次新增的截取体验，不重开父规格。
+
+  ## 目标
+
+  1. 一次合法截取完成后，参考视频暂停，方便命名和打标签。命名等操作结束后，由用户点击再继续播放。
+  2. 这次截取的起点和终点可以手动滑动，滑动时上方有小窗口展示当前截点的画面，使起止位置可调整、可预览、更精确。
+
+  ## 已确认范围
+
+  - 仓库：fshot（D:\fshot）
+  - 页面：参考视频拆解页（app/plan/[planId]/reference/[refId].tsx）及其截取、命名相关组件
+  - 版本：当前 0.1.0，本需求进入 0.1.1（patch）
+  - 镜头仍保存为源视频上的起止时间，不重新编码、不裁出新文件
+
+  ## 明确不做
+
+  - 不改拍摄执行、系统相机、归档目录和 zip 导出
+  - 不改标签体系、多选汇总、计划本身
+  - 不引入云同步或账号
+  - 不改级联删除规则
+
+  ## 澄清结论
+
+  - 保存后仍暂停，主播放头和下一刀起点都落在本次终点；用户再点播放才从终点继续。
+  - 取消命名：保持暂停，丢弃未保存区间，保留原来的起点标记。
+  - 起止点滑动只用于本次新建截取。已保存镜头的编辑仍只改名称和标签。
+  - 拖动时主画面停在暂停帧，小窗只显示正在拖的那一端。
+  - 详见 .ai/clarification/FEAT-2026-12-02-clip-cut-pause-and-precise-trim.context.yaml。
+acceptance_criteria:
+  - 在参考视频拆解页，对合法区间点「截取此刻」后，参考视频立即暂停，命名期间保持暂停。
+  - 命名保存或取消后，视频不会自己继续播；用户点击播放后才继续。
+  - 本次截取的起点和终点都能手动滑动，松手后的时间写入即将保存的镜头区间。
+  - 滑动起点或终点时，上方小窗展示该截点对应的画面，并随滑动更新。
+  - 调整后仍拒绝短于 0.8 秒或超出视频范围的区间，并给出现有同类提示。
+  - 保存后的镜头起止时间与滑动结果一致；拍摄、归档、导出行为与父规格保持不变。
+related:
+  repos: [fshot]
+  parent_spec: FEAT-2026-12-01-shooting-plan-assistant
+target:
+  repo: fshot
+  repo_root: D:\fshot
+  artifact_root: D:\fshot\.ai
+constraints:
+  architecture_consistency:
+    mode: default
+    activated_by: none
+inputs:
+  attachments: []
+  conversation_decisions:
+    - type: feature
+    - title: 截取参考镜头时可暂停，并精确调整起止位置
+    - priority: P1
+    - difficulty: standard
+    - scope: 仅当前仓
+    - version: 0.1.0 → 0.1.1 patch
+    - flow_mode: auto

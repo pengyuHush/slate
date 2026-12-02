@@ -1,0 +1,61 @@
+import type { Db, Shot } from './types';
+
+/** 下一个镜头序号：max(index)+1，删除后不复用（不变量 1） */
+export function nextShotIndex(shots: Shot[], planId: string): number {
+  const own = shots.filter((s) => s.planId === planId);
+  if (!own.length) return 1;
+  return own.reduce((max, s) => (s.index > max ? s.index : max), 0) + 1;
+}
+
+export interface PlanStats {
+  shotCount: number;
+  shotDone: number;
+  referenceCount: number;
+  materialCount: number;
+  favoriteCount: number;
+  totalBytes: number;
+  totalDurationMs: number;
+  completed: boolean;
+  shotIds: string[];
+}
+
+export function planShots(db: Db, planId: string): Shot[] {
+  return db.shots.filter((s) => s.planId === planId).sort((a, b) => a.index - b.index);
+}
+
+export function shotMaterials(db: Db, shotId: string) {
+  return db.materials
+    .filter((m) => m.shotId === shotId)
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export function planStats(db: Db, planId: string): PlanStats {
+  const shots = planShots(db, planId);
+  const shotIds = new Set(shots.map((s) => s.id));
+  const materials = db.materials.filter((m) => shotIds.has(m.shotId));
+  const references = db.references.filter((r) => r.planId === planId);
+  const shotDone = shots.filter((s) => materials.some((m) => m.shotId === s.id)).length;
+  return {
+    shotCount: shots.length,
+    shotDone,
+    referenceCount: references.length,
+    materialCount: materials.length,
+    favoriteCount: materials.filter((m) => m.favorite).length,
+    totalBytes: materials.reduce((sum, m) => sum + m.sizeBytes, 0),
+    totalDurationMs: materials.reduce((sum, m) => sum + m.durationMs, 0),
+    completed: shots.length > 0 && shotDone === shots.length,
+    shotIds: shots.map((s) => s.id),
+  };
+}
+
+export function shotMaterialCount(db: Db, shotId: string): number {
+  return db.materials.reduce((n, m) => (m.shotId === shotId ? n + 1 : n), 0);
+}
+
+/** 第一个未拍镜头；全部拍完返回 null */
+export function nextShootingShot(db: Db, planId: string): Shot | null {
+  for (const shot of planShots(db, planId)) {
+    if (shotMaterialCount(db, shot.id) === 0) return shot;
+  }
+  return null;
+}
