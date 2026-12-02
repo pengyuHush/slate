@@ -4,7 +4,7 @@ import { Directory, File, Paths } from 'expo-file-system';
  * 沙盒目录约定（design.md 5.3）。
  * 磁盘一律用 id 命名；「序号_镜头名」只出现在导出目录与归档页展示层。
  */
-export const ROOT = new Directory(Paths.document, 'FShot');
+export const ROOT = new Directory(Paths.document, 'Slate');
 export const PLANS_DIR = new Directory(ROOT, 'plans');
 export const THUMBS_DIR = new Directory(ROOT, 'thumbs');
 

@@ -1,0 +1,94 @@
+schema_version: kdd-knowledge/v1
+id: LESSON-2026-12-02-product-identity-isolates-sandbox
+version: 0.1.0
+title: 改安装包名会变成新应用，旧沙盒不能在新包里搬迁
+document_type: lesson
+summary: 修改 iOS bundle id 或 Android package 后，系统分配另一份沙盒。新应用应使用自己的文档目录并从空库开始，不要编写从旧沙盒搬迁的代码。
+problem: 产品从 FShot 改为 Slate 时，如果只改看得见的名字、不改包名，旧计划还能留在同一应用里。一旦包名改为 com.slate.app，旧的 Documents/FShot 留在旧应用沙盒中，新应用读不到。
+root_cause: 移动操作系统按安装包名隔离应用数据。新包名不是原应用的升级，而是另一个应用。工程目录被当前进程占用时，原地改名也会失败。
+prevention: 改包名之前单独确认用户接受空库。新应用的文档目录直接用新产品名，不写跨沙盒搬迁。改工程目录前先放开被占用的窗口，再用新路径打开。
+checklist:
+  - 修改 bundleIdentifier 或 Android package 前，是否已确认新安装从空库开始？
+  - 新包名下是否没有从旧应用沙盒目录读取或搬迁数据的代码？
+  - 工程目录改名是否在占用它的进程退出后进行，并且说明里的本机路径已经指向新目录？
+repos:
+  - slate
+modules:
+  - app.json
+  - src/lib/fs.ts
+symbols:
+  - src/lib/fs.ts#ROOT
+  - app.json#ios.bundleIdentifier
+  - app.json#android.package
+contracts:
+  - "com.slate.app 与 com.fshot.app 是两个应用"
+  - "新应用文档目录为 Paths.document/Slate"
+tags:
+  - product-identity
+  - sandbox
+  - file-system
+severity: medium
+scope: single-repo
+authority: draft
+enforcement: recall
+valid_from: 0.1.0
+valid_until: null
+supersedes: []
+refs:
+  - .ai/specs/REF-2026-12-02-product-rename-slate.yaml
+  - .ai/notes/REF-2026-12-02-product-rename-slate.note.md
+evidence:
+  - "澄清 Q5 选择改包名并从空库开始"
+  - "src 中没有把旧 FShot 目录迁到 Slate 的代码"
+  - "工程笔记记录 Rename-Item 因目录被占用失败，随后由人工改到 D:\\slate"
+content_hash: sha256:b4db29a5c0b4832111d871b932c81ea302d1198482f48d81f366ef98cdbdc169
+spec_id: REF-2026-12-02-product-rename-slate
+provenance:
+  spec_id: REF-2026-12-02-product-rename-slate
+  repo: slate
+  branch: master
+  commit: null
+  target_branch: master
+  merged_to_target: false
+  reviewed_at: 2026-12-02T09:51:03.491Z
+  reviewed_by: ai
+  confirmation_blocker: 教训文件尚未进入 master 上的提交
+value_assessment:
+  schema_version: knowledge-value/v2
+  difficulty: standard
+  dimensions:
+    business_impact:
+      score: 2
+      evidence: 新安装身份读不到旧应用沙盒里的计划，用户打开的是空库。
+    reuse_scope:
+      score: 2
+      evidence: 文档目录、数据库、拍摄、导出和 Web 垫片都跟随 fs.ROOT 与安装身份。
+    technical_novelty:
+      score: 1
+      evidence: 包名变化会使系统分配新沙盒，因此不能在新应用里搬迁旧目录。
+    recurrence_risk:
+      score: 1
+      evidence: 以后改产品身份或工程目录时，还会碰到沙盒隔离和目录被占用。
+    contract_scope:
+      score: 2
+      evidence: bundle id、scheme、文档目录名和 Web localStorage 前缀同时改变。
+    evidence_quality:
+      score: 1
+      evidence: diff、typecheck、vitest、jest 和 review 都已记录。
+    durability:
+      score: 2
+      evidence: Slate、成片和 com.slate.app 是当前产品的长期身份。
+    duplication_penalty:
+      score: 0
+      evidence: LESSON-2026-12-01-delete-cascade-predicate 只约束级联删除，不覆盖安装身份。
+  total: 11
+  mandatory_review: true
+  assessed_at: 2026-12-02T09:51:03.491Z
+  assessed_by: ai
+orchestrator_ref: null
+repo_facts: []
+last_validated_at: 2026-12-02
+hit_count: 0
+last_applied_at: null
+promoted_rule: null
+superseded_by: null

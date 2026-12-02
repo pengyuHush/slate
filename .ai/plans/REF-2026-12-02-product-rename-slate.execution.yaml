@@ -1,0 +1,857 @@
+schema_version: execution/v1
+spec_id: REF-2026-12-02-product-rename-slate
+version: 0.1.0
+iterations: []
+plan:
+  spec_id: REF-2026-12-02-product-rename-slate
+  version: 0.1.0
+  status: APPROVED
+  approval:
+    approver: human
+    approved_at: 2026-12-02T09:32:00.000Z
+    comment: 用户批准改名计划并开始编码。
+  estimate: 0.5d
+  cross_boundary: false
+  design_skipped: true
+  design_skip_reason: standard 且未显式开启 Design。名称、包名、目录和空库策略已在 clarification context 里定死。
+  affected_repos:
+    - slate
+  affected_modules:
+    - app.json
+    - app/+html.tsx
+    - app/_layout.tsx
+    - app/(tabs)/me.tsx
+    - src/lib/permissions.ts
+    - src/lib/fs.ts
+    - src/lib/web-file-system.ts
+    - package.json
+    - README.md
+  acceptance_coverage:
+    - 桌面、关于页和权限说明使用成片，不再出现 FShot：step-1
+    - slug、scheme 为 slate，包名为 com.slate.app：step-1
+    - 新应用文档目录名为 Slate，且没有旧沙盒迁移代码：step-2
+    - package.json name 为 slate，仓库目录为 D:\slate：step-3、step-5
+    - README 用成片和 Slate 介绍应用：step-4
+  risk:
+    - 包名从 com.fshot.app 改为 com.slate.app 后，已安装的旧应用不会被覆盖，里面的计划留在旧应用里。
+    - 把工程目录从 D:\fshot 改成 D:\slate 时，当前 Cursor 窗口会脱离原路径，需要用新目录重新打开。
+    - 只改 package-lock.json 顶部的 name。不重装依赖。
+  out_of_scope:
+    - 从旧应用沙盒搬运 Documents/FShot
+    - 拍摄、拆镜头、归档导出的行为
+    - 已收口规格、设计稿和历史提交说明的全文改写
+    - 文案整理、拍摄指导、辅助剪辑
+  matched_lessons: []
+  lesson_scan:
+    paths:
+      - .ai/knowledge/lessons/LESSON-2026-12-01-delete-cascade-predicate.yaml
+    no_match_reason: 该教训只约束级联删除谓词。本计划不改删除归属，不写入强制 checklist。
+  knowledge_governance:
+    orchestrator:
+      repo: slate
+      repo_root: D:\slate
+      artifact_root: D:\slate\.ai
+      target_branch: null
+      overview_path: null
+    repo_targets:
+      - repo: slate
+        role: app
+        repo_root: D:\slate
+        artifact_root: D:\slate\.ai
+        target_branch: null
+        required: true
+        knowledge_path: .ai/knowledge/engineering/KNOWLEDGE-2026-12-01-fshot-shooting-plan-app.yaml
+        lesson_path: .ai/knowledge/lessons/LESSON-2026-12-01-delete-cascade-predicate.yaml
+  implementation_steps:
+    - id: step-1
+      repo: slate
+      task: 把用户看得见的产品名改成「成片」，并把安装身份改成 Slate。app.json 的 name 改为成片，slug 与 scheme 改为 slate，iOS bundleIdentifier 与 Android package 改为 com.slate.app。关于页、权限说明、损坏数据提示和网页标题里的 FShot 改为成片。
+      files:
+        - app.json
+        - app/+html.tsx
+        - app/_layout.tsx
+        - app/(tabs)/me.tsx
+        - src/lib/permissions.ts
+      self_test:
+        - id: test-step-1
+          command_or_steps: npm run typecheck
+          expected: 类型检查通过。上述文件中的产品称呼为成片或 slate 或 com.slate.app，不再出现 FShot。
+          required: true
+      status: done
+    - id: step-2
+      repo: slate
+      task: 新应用的文档根目录从 FShot 改为 Slate。只改 ROOT 目录名和测试里写死的路径，不增加从旧沙盒读取或搬迁 FShot 的代码。Web 预览的 localStorage 前缀改为 slate-fs。
+      files:
+        - src/lib/fs.ts
+        - src/lib/web-file-system.ts
+        - src/lib/__tests__/thumbs.test.ts
+        - src/lib/__tests__/export.test.ts
+        - src/lib/__tests__/zip-nodefs.test.ts
+        - src/store/__tests__/store.test.ts
+      self_test:
+        - id: test-step-2
+          command_or_steps: npm run test
+          expected: vitest 通过。断言路径使用 Slate。源码中不存在把旧 FShot 目录迁移到 Slate 的逻辑。
+          required: true
+      status: done
+    - id: step-3
+      repo: slate
+      task: npm 包名从 fshot 改为 slate。只改 package.json 与 package-lock.json 里的包名，不重装依赖。
+      files:
+        - package.json
+        - package-lock.json
+      self_test:
+        - id: test-step-3
+          command_or_steps: node -e "const p=require('./package.json'); const l=require('./package-lock.json'); if(p.name!=='slate'||l.name!=='slate') process.exit(1)"
+          expected: 退出码 0，两个文件的 name 都是 slate。
+          required: true
+      status: done
+    - id: step-4
+      repo: slate
+      task: 更新仍在描述当前产品的说明。README、项目总览、功能介绍和真机自测清单的产品名改为成片 / Slate。已收口规格和设计稿保持原样。
+      files:
+        - README.md
+        - .ai/knowledge/overall-content/project-overview.md
+        - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+        - .ai/notes/self-test-manual.md
+      self_test:
+        - id: test-step-4
+          command_or_steps: npm run test:ui
+          expected: 界面冒烟通过。README 标题同时出现成片和 Slate，不再把 FShot 当作当前产品名。
+          required: true
+      status: done
+    - id: step-5
+      repo: slate
+      task: 在代码和文档都改完并通过测试后，把工程目录从 D:\fshot 改名为 D:\slate，并让 README 里的本机路径与新目录一致。改名后当前窗口会失效，需要用 D:\slate 重新打开。
+      files:
+        - README.md
+      self_test:
+        - id: test-step-5
+          command_or_steps: 确认 D:\slate\package.json 存在且 name 为 slate，D:\fshot 不再作为工程目录。
+          expected: 工程从 D:\slate 打开，package name 为 slate。
+          required: true
+          side_effect: workspace_move
+      status: done
+  self_test_plan:
+    - id: test-step-1
+      step: step-1
+      command_or_steps: npm run typecheck
+      expected: 类型检查通过，可见名称和包名已替换。
+      required: true
+    - id: test-step-2
+      step: step-2
+      command_or_steps: npm run test
+      expected: vitest 通过，路径为 Slate，无迁移逻辑。
+      required: true
+    - id: test-step-3
+      step: step-3
+      command_or_steps: node -e "const p=require('./package.json'); const l=require('./package-lock.json'); if(p.name!=='slate'||l.name!=='slate') process.exit(1)"
+      expected: 包名为 slate。
+      required: true
+    - id: test-step-4
+      step: step-4
+      command_or_steps: npm run test:ui
+      expected: 界面冒烟通过，README 使用新名称。
+      required: true
+    - id: test-step-5
+      step: step-5
+      command_or_steps: 确认 D:\slate\package.json 的 name 为 slate。
+      expected: 工程目录已切换。
+      required: true
+      side_effect: workspace_move
+  test_policy:
+    execution_mode: recommended
+    selected_by: human
+    selected_at: 2026-12-02T09:46:30.000Z
+    categories:
+      lint: auto
+      typecheck: auto
+      unit: auto
+      build: skipped
+      integration: skipped
+      e2e: skipped
+    external_side_effects: always_ask
+    note: 计划内五项都在本地执行。build 不在本规格自测计划中。
+change_safety:
+  code:
+    schema_version: change-safety-result/v1
+    spec_id: REF-2026-12-02-product-rename-slate
+    stage: code
+    result: not_configured
+    changed_files:
+      - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+      - .ai/knowledge/overall-content/project-overview.md
+      - .ai/notes/self-test-manual.md
+      - README.md
+      - app.json
+      - app/(tabs)/me.tsx
+      - app/+html.tsx
+      - app/_layout.tsx
+      - package-lock.json
+      - package.json
+      - src/lib/__tests__/export.test.ts
+      - src/lib/__tests__/thumbs.test.ts
+      - src/lib/__tests__/zip-nodefs.test.ts
+      - src/lib/fs.ts
+      - src/lib/permissions.ts
+      - src/lib/web-file-system.ts
+      - src/store/__tests__/store.test.ts
+      - .ai/clarification/REF-2026-12-02-product-rename-slate.context.yaml
+      - .ai/notes/REF-2026-12-02-product-rename-slate.note.md
+      - .ai/plans/REF-2026-12-02-product-rename-slate.execution.yaml
+      - .ai/specs/REF-2026-12-02-product-rename-slate.yaml
+      - .ai/state/REF-2026-12-02-product-rename-slate.state.json
+    approved_files: []
+    unplanned_files: []
+    protected_files: []
+    unapproved_protected_files: []
+    blockers: []
+    evidence:
+      - quality_profile.change_safety.enabled is not true
+  self_test:
+    schema_version: change-safety-result/v1
+    spec_id: REF-2026-12-02-product-rename-slate
+    stage: self_test
+    result: not_configured
+    changed_files:
+      - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+      - .ai/knowledge/overall-content/project-overview.md
+      - .ai/notes/self-test-manual.md
+      - README.md
+      - app.json
+      - app/(tabs)/me.tsx
+      - app/+html.tsx
+      - app/_layout.tsx
+      - package-lock.json
+      - package.json
+      - src/lib/__tests__/export.test.ts
+      - src/lib/__tests__/thumbs.test.ts
+      - src/lib/__tests__/zip-nodefs.test.ts
+      - src/lib/fs.ts
+      - src/lib/permissions.ts
+      - src/lib/web-file-system.ts
+      - src/store/__tests__/store.test.ts
+      - .ai/clarification/REF-2026-12-02-product-rename-slate.context.yaml
+      - .ai/notes/REF-2026-12-02-product-rename-slate.note.md
+      - .ai/plans/REF-2026-12-02-product-rename-slate.execution.yaml
+      - .ai/specs/REF-2026-12-02-product-rename-slate.yaml
+      - .ai/state/REF-2026-12-02-product-rename-slate.state.json
+    approved_files: []
+    unplanned_files: []
+    protected_files: []
+    unapproved_protected_files: []
+    blockers: []
+    evidence:
+      - quality_profile.change_safety.enabled is not true
+  review:
+    schema_version: change-safety-result/v1
+    spec_id: REF-2026-12-02-product-rename-slate
+    stage: review
+    result: not_configured
+    changed_files:
+      - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+      - .ai/knowledge/overall-content/project-overview.md
+      - .ai/notes/self-test-manual.md
+      - README.md
+      - app.json
+      - app/(tabs)/me.tsx
+      - app/+html.tsx
+      - app/_layout.tsx
+      - package-lock.json
+      - package.json
+      - src/lib/__tests__/export.test.ts
+      - src/lib/__tests__/thumbs.test.ts
+      - src/lib/__tests__/zip-nodefs.test.ts
+      - src/lib/fs.ts
+      - src/lib/permissions.ts
+      - src/lib/web-file-system.ts
+      - src/store/__tests__/store.test.ts
+      - .ai/clarification/REF-2026-12-02-product-rename-slate.context.yaml
+      - .ai/notes/REF-2026-12-02-product-rename-slate.note.md
+      - .ai/plans/REF-2026-12-02-product-rename-slate.execution.yaml
+      - .ai/specs/REF-2026-12-02-product-rename-slate.yaml
+      - .ai/state/REF-2026-12-02-product-rename-slate.state.json
+    approved_files: []
+    unplanned_files: []
+    protected_files: []
+    unapproved_protected_files: []
+    blockers: []
+    evidence:
+      - quality_profile.change_safety.enabled is not true
+quality:
+  code:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: REF-2026-12-02-product-rename-slate
+      stage: code
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+        - .ai/knowledge/overall-content/project-overview.md
+        - .ai/notes/self-test-manual.md
+        - README.md
+        - app.json
+        - app/(tabs)/me.tsx
+        - app/+html.tsx
+        - app/_layout.tsx
+        - package-lock.json
+        - package.json
+        - src/lib/__tests__/export.test.ts
+        - src/lib/__tests__/thumbs.test.ts
+        - src/lib/__tests__/zip-nodefs.test.ts
+        - src/lib/fs.ts
+        - src/lib/permissions.ts
+        - src/lib/web-file-system.ts
+        - src/store/__tests__/store.test.ts
+        - .ai/clarification/REF-2026-12-02-product-rename-slate.context.yaml
+        - .ai/notes/REF-2026-12-02-product-rename-slate.note.md
+        - .ai/plans/REF-2026-12-02-product-rename-slate.execution.yaml
+        - .ai/specs/REF-2026-12-02-product-rename-slate.yaml
+        - .ai/state/REF-2026-12-02-product-rename-slate.state.json
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+            - .ai/knowledge/overall-content/project-overview.md
+            - .ai/notes/self-test-manual.md
+            - README.md
+            - app.json
+            - app/(tabs)/me.tsx
+            - app/+html.tsx
+            - app/_layout.tsx
+            - package-lock.json
+            - package.json
+            - src/lib/__tests__/export.test.ts
+            - src/lib/__tests__/thumbs.test.ts
+            - src/lib/__tests__/zip-nodefs.test.ts
+            - src/lib/fs.ts
+            - src/lib/permissions.ts
+            - src/lib/web-file-system.ts
+            - src/store/__tests__/store.test.ts
+            - .ai/clarification/REF-2026-12-02-product-rename-slate.context.yaml
+            - .ai/notes/REF-2026-12-02-product-rename-slate.note.md
+            - .ai/plans/REF-2026-12-02-product-rename-slate.execution.yaml
+            - .ai/specs/REF-2026-12-02-product-rename-slate.yaml
+            - .ai/state/REF-2026-12-02-product-rename-slate.state.json
+    results:
+      schema_version: quality-results/v1
+      spec_id: REF-2026-12-02-product-rename-slate
+      stage: code
+      adapter_results:
+        - adapter_api: quality-adapter/v1
+          result: not_configured
+          evidence:
+            - .ai/quality-profile.yaml lists typescript-vue-quality as a string, and .ai/skills/registry.yaml is absent
+          findings: []
+  self_test:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: REF-2026-12-02-product-rename-slate
+      stage: self_test
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+        - .ai/knowledge/overall-content/project-overview.md
+        - .ai/notes/self-test-manual.md
+        - README.md
+        - app.json
+        - app/(tabs)/me.tsx
+        - app/+html.tsx
+        - app/_layout.tsx
+        - package-lock.json
+        - package.json
+        - src/lib/__tests__/export.test.ts
+        - src/lib/__tests__/thumbs.test.ts
+        - src/lib/__tests__/zip-nodefs.test.ts
+        - src/lib/fs.ts
+        - src/lib/permissions.ts
+        - src/lib/web-file-system.ts
+        - src/store/__tests__/store.test.ts
+        - .ai/clarification/REF-2026-12-02-product-rename-slate.context.yaml
+        - .ai/notes/REF-2026-12-02-product-rename-slate.note.md
+        - .ai/plans/REF-2026-12-02-product-rename-slate.execution.yaml
+        - .ai/specs/REF-2026-12-02-product-rename-slate.yaml
+        - .ai/state/REF-2026-12-02-product-rename-slate.state.json
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+            - .ai/knowledge/overall-content/project-overview.md
+            - .ai/notes/self-test-manual.md
+            - README.md
+            - app.json
+            - app/(tabs)/me.tsx
+            - app/+html.tsx
+            - app/_layout.tsx
+            - package-lock.json
+            - package.json
+            - src/lib/__tests__/export.test.ts
+            - src/lib/__tests__/thumbs.test.ts
+            - src/lib/__tests__/zip-nodefs.test.ts
+            - src/lib/fs.ts
+            - src/lib/permissions.ts
+            - src/lib/web-file-system.ts
+            - src/store/__tests__/store.test.ts
+            - .ai/clarification/REF-2026-12-02-product-rename-slate.context.yaml
+            - .ai/notes/REF-2026-12-02-product-rename-slate.note.md
+            - .ai/plans/REF-2026-12-02-product-rename-slate.execution.yaml
+            - .ai/specs/REF-2026-12-02-product-rename-slate.yaml
+            - .ai/state/REF-2026-12-02-product-rename-slate.state.json
+    results:
+      schema_version: quality-results/v1
+      spec_id: REF-2026-12-02-product-rename-slate
+      stage: self_test
+      adapter_results:
+        - adapter_api: quality-adapter/v1
+          result: not_configured
+          evidence:
+            - .ai/quality-profile.yaml lists typescript-vue-quality as a string, and .ai/skills/registry.yaml is absent
+            - "commands still ran: npm run lint, npm run typecheck, npm run test, npm run test:ui, all exit 0"
+          findings: []
+  review:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: REF-2026-12-02-product-rename-slate
+      stage: review
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+        - .ai/knowledge/overall-content/project-overview.md
+        - .ai/notes/self-test-manual.md
+        - README.md
+        - app.json
+        - app/(tabs)/me.tsx
+        - app/+html.tsx
+        - app/_layout.tsx
+        - package-lock.json
+        - package.json
+        - src/lib/__tests__/export.test.ts
+        - src/lib/__tests__/thumbs.test.ts
+        - src/lib/__tests__/zip-nodefs.test.ts
+        - src/lib/fs.ts
+        - src/lib/permissions.ts
+        - src/lib/web-file-system.ts
+        - src/store/__tests__/store.test.ts
+        - .ai/clarification/REF-2026-12-02-product-rename-slate.context.yaml
+        - .ai/notes/REF-2026-12-02-product-rename-slate.note.md
+        - .ai/plans/REF-2026-12-02-product-rename-slate.execution.yaml
+        - .ai/specs/REF-2026-12-02-product-rename-slate.yaml
+        - .ai/state/REF-2026-12-02-product-rename-slate.state.json
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+            - .ai/knowledge/overall-content/project-overview.md
+            - .ai/notes/self-test-manual.md
+            - README.md
+            - app.json
+            - app/(tabs)/me.tsx
+            - app/+html.tsx
+            - app/_layout.tsx
+            - package-lock.json
+            - package.json
+            - src/lib/__tests__/export.test.ts
+            - src/lib/__tests__/thumbs.test.ts
+            - src/lib/__tests__/zip-nodefs.test.ts
+            - src/lib/fs.ts
+            - src/lib/permissions.ts
+            - src/lib/web-file-system.ts
+            - src/store/__tests__/store.test.ts
+            - .ai/clarification/REF-2026-12-02-product-rename-slate.context.yaml
+            - .ai/notes/REF-2026-12-02-product-rename-slate.note.md
+            - .ai/plans/REF-2026-12-02-product-rename-slate.execution.yaml
+            - .ai/specs/REF-2026-12-02-product-rename-slate.yaml
+            - .ai/state/REF-2026-12-02-product-rename-slate.state.json
+    results:
+      schema_version: quality-results/v1
+      spec_id: REF-2026-12-02-product-rename-slate
+      stage: review
+      adapter_results:
+        - adapter_api: quality-adapter/v1
+          result: not_configured
+          evidence:
+            - .ai/quality-profile.yaml lists typescript-vue-quality as a string, and .ai/skills/registry.yaml is absent
+            - manual review of the rename diff found no new any, ts-ignore, Vue lifecycle issue, or unhandled promise
+          findings: []
+self_test:
+  result: pass
+  evidence_level: automated
+  waived_items: []
+  risk_acceptor: null
+  environment: Windows, D:\slate, node npm, 2026-12-02
+  git_scope: product diff matches plan steps 1-5; untracked files are this spec process artifacts
+  global_css_impact: not_applicable
+  ux_scripts: none
+  checks:
+    - id: test-step-1
+      step: step-1
+      kind: typecheck
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npm run typecheck exit 0; tsc --noEmit
+      skip_reason: null
+    - id: test-step-2
+      step: step-2
+      kind: unit
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npm run test exit 0; vitest 11 files, 79 tests passed
+      skip_reason: null
+    - id: test-step-3
+      step: step-3
+      kind: unit
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: node check exit 0; package.json and package-lock.json name are slate
+      skip_reason: null
+    - id: test-step-4
+      step: step-4
+      kind: unit
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npm run test:ui exit 0; jest 2 suites, 16 tests passed
+      skip_reason: null
+    - id: test-step-5
+      step: step-5
+      kind: manual
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: D:\slate\package.json name is slate; D:\fshot is absent
+      skip_reason: null
+    - id: lint
+      kind: lint
+      required: false
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npm run lint exit 0; expo lint
+      skip_reason: null
+trace_review:
+  selection: selected
+  manifest:
+    schema_version: impact-trace-manifest/v1
+    spec_id: REF-2026-12-02-product-rename-slate
+    api: impact-trace/v1
+    changed_files:
+      - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+      - .ai/knowledge/overall-content/project-overview.md
+      - .ai/notes/self-test-manual.md
+      - README.md
+      - app.json
+      - app/(tabs)/me.tsx
+      - app/+html.tsx
+      - app/_layout.tsx
+      - package-lock.json
+      - package.json
+      - src/lib/__tests__/export.test.ts
+      - src/lib/__tests__/thumbs.test.ts
+      - src/lib/__tests__/zip-nodefs.test.ts
+      - src/lib/fs.ts
+      - src/lib/permissions.ts
+      - src/lib/web-file-system.ts
+      - src/store/__tests__/store.test.ts
+      - .ai/clarification/REF-2026-12-02-product-rename-slate.context.yaml
+      - .ai/notes/REF-2026-12-02-product-rename-slate.note.md
+      - .ai/plans/REF-2026-12-02-product-rename-slate.execution.yaml
+      - .ai/specs/REF-2026-12-02-product-rename-slate.yaml
+      - .ai/state/REF-2026-12-02-product-rename-slate.state.json
+    detected_languages:
+      - typescript
+    risk_level: high
+    risk_triggers:
+      - id: dependency
+        severity: high
+        files:
+          - package-lock.json
+          - package.json
+      - id: shared-state
+        severity: medium
+        files:
+          - src/store/__tests__/store.test.ts
+          - .ai/state/REF-2026-12-02-product-rename-slate.state.json
+    required_analysis:
+      - changed-symbols
+      - callers-and-importers
+      - public-contracts
+      - affected-tests
+  result:
+    schema_version: impact-trace-result/v1
+    api: impact-trace/v1
+    spec_id: REF-2026-12-02-product-rename-slate
+    result: findings
+    analyzed_files:
+      - src/lib/fs.ts
+      - src/lib/db.ts
+      - src/lib/permissions.ts
+      - src/lib/permission-alert.ts
+      - src/lib/web-file-system.ts
+      - src/lib/thumbs.ts
+      - src/lib/camera.ts
+      - src/lib/video.ts
+      - src/lib/export.ts
+      - src/store/index.ts
+      - metro.config.js
+      - app.json
+      - package.json
+      - .ai/notes/visual-conformance.md
+      - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/frames.json
+    changed_symbols:
+      - fs.ROOT
+      - web-file-system.LS_PREFIX
+      - permissionCopy
+      - expo.name
+      - expo.slug
+      - expo.scheme
+      - ios.bundleIdentifier
+      - android.package
+      - package.name
+    affected_modules:
+      - src/lib/db.ts
+      - src/store/index.ts
+      - src/lib/thumbs.ts
+      - src/lib/camera.ts
+      - src/lib/video.ts
+      - src/lib/export.ts
+      - src/lib/permission-alert.ts
+      - metro.config.js
+      - .ai/notes/visual-conformance.md
+      - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/frames.json
+    findings:
+      - id: TRACE-001
+        severity: low
+        changed_symbol: workspace-path
+        affected_module: .ai/notes/visual-conformance.md
+        impact_path:
+          - workspace moved from D:\fshot to D:\slate
+          - .ai/notes/visual-conformance.md manual start command
+        evidence:
+          type: text-reference
+          locations:
+            - .ai/notes/visual-conformance.md:47
+            - README.md:20
+        risk: 按真机视觉验收步骤执行 cd D:\fshot 会找不到目录，无法从该说明启动当前工程。
+        confidence: high
+        suggested_test: 确认 D:\fshot 不存在后，执行 visual-conformance.md 第 47 行的 cd D:\fshot；再在 D:\slate 执行 npx expo start，确认当前工程仍能启动。
+      - id: TRACE-002
+        severity: low
+        changed_symbol: workspace-path
+        affected_module: .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/frames.json
+        impact_path:
+          - workspace moved from D:\fshot to D:\slate
+          - frames.json absolute file paths
+        evidence:
+          type: text-reference
+          locations:
+            - .ai/spec-assets/FEAT-2026-12-01-shooting-plan-assistant/ui-design/frames/render/frames.json:6
+        risk: 设计稿渲染索引里的绝对路径仍指向 D:\fshot，按索引打开 HTML 会找不到文件。
+        confidence: high
+        suggested_test: 打开 frames.json 第 6 行的 file 路径，确认文件不存在；把盘符后的 fshot 换成 slate 后，确认同名 HTML 仍在新目录。
+    suggested_regressions:
+      - 冷启动应用，确认计划列表为空且能新建计划，数据写入 Documents/Slate 而不是 Documents/FShot。
+      - Web 预览刷新后确认旧的 fshot-fs localStorage 不会被读入。
+      - 拒绝相机或相册权限，确认弹窗正文写的是成片。
+    residual_risks:
+      - 包名改为 com.slate.app 后，旧应用沙盒里的计划不会出现在新应用中。db.ts、store、camera、video、export、thumbs 都从 fs.ROOT 取目录，源码里没有残留的 FShot 路径。这是澄清 Q5 的既定结果。
+      - metro.config.js 第 9 行仍把 web 端 expo-file-system 指到 web-file-system.ts。前缀已改为 slate-fs，旧的 fshot-fs 键不会被读取。
+  decision:
+    action: accept_risk
+    decided_by: human
+    decided_at: 2026-12-02T09:50:00.295Z
+    reason: 用户接受。已批准计划明确不改写已收口规格和设计稿，visual-conformance.md 与 frames.json 里的旧路径留在历史材料中。
+review:
+  result: pass
+  reviewed_at: 2026-12-02T09:50:54.781Z
+  acceptance_results:
+    - id: ac-visible-name
+      result: pass
+      evidence: app.json name is 成片; me.tsx about title and permissions.ts copy use 成片; src has no FShot
+    - id: ac-install-identity
+      result: pass
+      evidence: app.json slug and scheme are slate; ios.bundleIdentifier and android.package are com.slate.app
+    - id: ac-document-root
+      result: pass
+      evidence: src/lib/fs.ts ROOT is Documents/Slate; src has no migration of an old FShot directory
+    - id: ac-package-and-workspace
+      result: pass
+      evidence: package.json name is slate; workspace is D:\slate and D:\fshot is absent
+    - id: ac-readme
+      result: pass
+      evidence: README.md title is 成片 · Slate and the local path is D:\slate
+  core_checks:
+    - id: acceptance
+      result: pass
+      evidence: five acceptance criteria matched the diff and searches
+    - id: scope
+      result: pass
+      evidence: product diff matches plan steps 1-5; extra files are this spec process artifacts
+    - id: logic
+      result: pass
+      evidence: diff only replaces names, package id, document root and web storage prefix
+    - id: errors
+      result: pass
+      evidence: corrupt-data hint in app/_layout.tsx now says Slate, matching fs.ROOT
+    - id: contracts
+      result: pass
+      evidence: bundle id, scheme and document root changed together; callers import fs.ROOT
+    - id: security
+      result: pass
+      evidence: permissions.ts only changes user-facing copy; openAppSettings is unchanged
+    - id: performance
+      result: pass
+      evidence: no new render, async, listener or dependency logic
+    - id: tests
+      result: pass
+      evidence: typecheck, vitest 79, jest 16 and expo lint exited 0
+    - id: noise
+      result: pass
+      evidence: no console.log, debugger, or encoding replacement in the diff
+    - id: rollback
+      result: pass
+      evidence: old com.fshot.app install remains; this change does not delete its sandbox
+  quality_skill_results:
+    - adapter_id: typescript-vue-quality
+      result: not_configured
+      evidence: .ai/skills/registry.yaml is absent, so the machine adapter is not_configured. Manual diff review found only string replacements; no new any, ts-ignore, Vue lifecycle, or unhandled promise.
+  blockers: []
+  residual_risks:
+    - "TRACE-001 accepted: visual-conformance.md:47 still says cd D:\\fshot"
+    - "TRACE-002 accepted: frames.json absolute paths still start with D:\\fshot"
+    - New install com.slate.app starts with an empty Documents/Slate library; old sandbox data stays in com.fshot.app
+    - Web preview reads slate-fs localStorage keys and does not read fshot-fs
+  trace_review:
+    selection: selected
+    result: findings
+    decision: accept_risk
+  global_css_impact: not_applicable
+  lesson_check:
+    id: LESSON-2026-12-01-delete-cascade-predicate
+    result: not_applicable
+    evidence: diff does not touch cascade deletion
+decisions:
+  knowledge:
+    schema_version: document-decision/v1
+    spec_id: REF-2026-12-02-product-rename-slate
+    document_type: engineering
+    action: create
+    reason: 价值总分 11，用户确认新建。现有拍摄功能知识不覆盖安装身份和空库策略。
+    target: .ai/knowledge/engineering/REF-2026-12-02-product-rename-slate.yaml
+    sources: []
+    evidence:
+      - app.json
+      - src/lib/fs.ts
+      - .ai/notes/REF-2026-12-02-product-rename-slate.note.md
+    decided_by: human
+    decided_at: 2026-12-02T09:55:00.000Z
+    override_reason: null
+  lesson:
+    schema_version: document-decision/v1
+    spec_id: REF-2026-12-02-product-rename-slate
+    document_type: lesson
+    action: create
+    reason: 根因明确且有三条可执行检查。用户确认新建。已有级联删除教训不覆盖安装包名。
+    target: .ai/knowledge/lessons/LESSON-2026-12-02-product-identity-isolates-sandbox.yaml
+    sources: []
+    evidence:
+      - .ai/clarification/REF-2026-12-02-product-rename-slate.context.yaml
+      - src/lib/fs.ts
+    decided_by: human
+    decided_at: 2026-12-02T09:55:00.000Z
+    override_reason: null
+  document:
+    schema_version: document-decision/v1
+    spec_id: REF-2026-12-02-product-rename-slate
+    document_type: overview
+    action: skip
+    reason: README、项目总览和功能介绍已在计划 step-4 改成成片与 Slate。已收口设计稿按评审决定保持旧路径。
+    target: null
+    sources:
+      - README.md
+      - .ai/knowledge/overall-content/project-overview.md
+      - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+    evidence:
+      - README.md 标题为成片 · Slate，本机路径为 D:\slate
+      - project-overview.md 定位已写 Slate 与 D:\slate
+    decided_by: ai
+    decided_at: 2026-12-02T09:55:00.000Z
+    override_reason: null
+  lesson_eligibility:
+    eligible: true
+    reason: 包名变化导致新沙盒的根因明确，checklist 有三条可执行检查。
+closure:
+  mode: apply
+  delete: []
+  archive: []
+  excluded_from_commit:
+    - .ai/state/sessions/
+    - .ai/state/leases/
+    - .ai/state/locks/
+    - .ai/state/_active.json
+  status: CLOSURE_READY
+commit_finalize:
+  message: |-
+    refactor(slate): 把产品身份从 FShot 改为成片
+
+    安装包名改为 com.slate.app，文档目录改为 Slate。新安装从空库开始，不迁移旧应用沙盒。
+  diff_fingerprint: sha256:932117fd4c8dc9bf29407e97f410fafb47598cbf6ff90e0de0a0b318b573b853
+  included_paths:
+    - .ai/clarification/REF-2026-12-02-product-rename-slate.context.yaml
+    - .ai/knowledge/engineering/REF-2026-12-02-product-rename-slate.yaml
+    - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+    - .ai/knowledge/lessons/LESSON-2026-12-02-product-identity-isolates-sandbox.yaml
+    - .ai/knowledge/overall-content/project-overview.md
+    - .ai/notes/REF-2026-12-02-product-rename-slate.note.md
+    - .ai/notes/self-test-manual.md
+    - .ai/plans/REF-2026-12-02-product-rename-slate.execution.yaml
+    - .ai/specs/REF-2026-12-02-product-rename-slate.yaml
+    - .ai/state/REF-2026-12-02-product-rename-slate.state.json
+    - README.md
+    - app.json
+    - app/(tabs)/me.tsx
+    - app/+html.tsx
+    - app/_layout.tsx
+    - package-lock.json
+    - package.json
+    - src/lib/__tests__/export.test.ts
+    - src/lib/__tests__/thumbs.test.ts
+    - src/lib/__tests__/zip-nodefs.test.ts
+    - src/lib/fs.ts
+    - src/lib/permissions.ts
+    - src/lib/web-file-system.ts
+    - src/store/__tests__/store.test.ts
+  excluded_paths:
+    - .ai/state/_active.json
+    - .ai/state/sessions/
+    - .ai/state/leases/
+    - .ai/state/locks/
+  status: valid

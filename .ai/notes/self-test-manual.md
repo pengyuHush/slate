@@ -1,11 +1,11 @@
-# FShot 真机自测清单（v0.1.0）
+# 成片 · Slate 真机自测清单（v0.1.0）
 
 目标：验证「建计划 → 导入参考视频 → 拆参考镜头 → 汇总 → 拍摄 → 归档导出」全流程，以及 6 个主屏的视觉。
 
 ## 0. 启动
 
 ```powershell
-cd D:\fshot
+cd D:\slate
 npx expo start
 ```
 

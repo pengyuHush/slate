@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "FShot",
-    "slug": "fshot",
-    "scheme": "fshot",
+    "name": "成片",
+    "slug": "slate",
+    "scheme": "slate",
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
@@ -29,14 +29,14 @@
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.fshot.app",
+      "bundleIdentifier": "com.slate.app",
       "infoPlist": {
         "UIFileSharingEnabled": true,
         "LSSupportsOpeningDocumentsInPlace": true
       }
     },
     "android": {
-      "package": "com.fshot.app",
+      "package": "com.slate.app",
       "adaptiveIcon": {
         "backgroundColor": "#0C0C0E",
         "foregroundImage": "./assets/android-icon-foreground.png",

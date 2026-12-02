@@ -84,7 +84,7 @@ export default function RootLayout() {
         <Text style={styles.errorTitle}>本地数据读不出来</Text>
         <Text style={styles.errorText}>{bootError}</Text>
         <Text style={styles.errorHint}>
-          数据文件可能损坏。App 会自动备份损坏的文件并从空库启动，原始文件留在 FShot 目录下的 db.corrupt-*.json。
+          数据文件可能损坏。App 会自动备份损坏的文件并从空库启动，原始文件留在 Slate 目录下的 db.corrupt-*.json。
         </Text>
         <Pressable accessibilityRole="button" onPress={retry} style={styles.retryBtn} disabled={retrying}>
           <Text style={styles.retryText}>{retrying ? '重试中…' : '重试'}</Text>

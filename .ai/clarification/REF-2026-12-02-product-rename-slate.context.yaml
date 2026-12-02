@@ -1,0 +1,65 @@
+spec_id: REF-2026-12-02-product-rename-slate
+version:
+  current: 0.1.0
+  target: 0.1.0
+  bump: none
+  source: package.json
+questions:
+  - id: Q1
+    question: 桌面图标下面只能显示一个名字时，显示哪一个？
+    options:
+      - A: 桌面和关于页用「成片」，英文 Slate 用于英文标识和文档
+      - B: 桌面显示 Slate，界面中文句子里用成片
+      - C: 桌面显示「Slate 成片」
+      - D: 其他
+  - id: Q2
+    question: 手机里已经存在的 Documents/FShot 目录怎么处理？
+    options:
+      - A: 目录继续叫 FShot，只改看得见的名字
+      - B: 目录改为 Slate，并自动迁移旧 FShot 目录
+      - C: 目录改为 Slate，不迁移旧数据
+      - D: 其他
+  - id: Q3
+    question: 安装包名 com.fshot.app 和链接 scheme fshot 要不要改？
+    options:
+      - A: 包名和 scheme 保持不变
+      - B: 包名改为 com.slate.app，scheme 改为 slate
+      - C: 只改 scheme，包名不动
+      - D: 其他
+  - id: Q4
+    question: 工程目录 D:\fshot 和 npm 包名 fshot 要不要改？
+    options:
+      - A: 工程目录和 npm 包名都保持 fshot
+      - B: npm 包名改为 slate，工程目录不动
+      - C: 工程目录和 npm 包名都改为 slate
+      - D: 其他
+  - id: Q5
+    question: 包名改成新应用后，旧应用沙盒里的计划无法自动搬过去。以哪一个为准？
+    options:
+      - A: 包名不改，并在同一应用内把目录迁到 Slate
+      - B: 包名照改，新安装从空库开始，不做迁移
+      - D: 其他
+answers:
+  - id: Q1
+    value: A
+    decided_by: human
+  - id: Q2
+    value: B
+    decided_by: human
+    superseded_by: Q5
+  - id: Q3
+    value: B
+    decided_by: human
+  - id: Q4
+    value: C
+    decided_by: human
+  - id: Q5
+    value: B
+    decided_by: human
+context: |
+  1. 桌面名称、关于页和权限说明使用中文名「成片」。英文名 Slate 用于 slug、scheme 和文档中的英文标识。
+  2. 安装身份改为 com.slate.app，scheme 改为 slate。系统会把它当成新应用，不能覆盖安装旧的 com.fshot.app。
+  3. Q2 曾选择迁移旧目录。Q5 确认包名变更后旧沙盒数据搬不过来，因此不做迁移。新应用自己的文档目录命名为 Slate，首次打开是空库。
+  4. npm 包名改为 slate。工程目录从 D:\fshot 改为 D:\slate。
+  5. 不改拍摄、拆镜头、归档导出的行为，也不实现文案整理、拍摄指导或辅助剪辑。
+status: CLARIFIED

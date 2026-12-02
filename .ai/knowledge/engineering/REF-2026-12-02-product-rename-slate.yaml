@@ -1,0 +1,92 @@
+schema_version: kdd-knowledge/v1
+id: REF-2026-12-02-product-rename-slate
+version: 0.1.0
+title: 产品身份从 FShot 切换为 Slate / 成片
+document_type: engineering
+summary: 英文产品名改为 Slate，中文产品名改为成片。安装身份改为 com.slate.app 与 scheme slate，因此系统把它当作新应用。文档目录使用 Slate，不从旧 FShot 沙盒迁移。npm 包名和工程目录也改为 slate。
+what_happened: |
+  桌面名称、关于页、权限说明和损坏数据提示从 FShot 改为成片。app.json 的 slug 与 scheme 改为 slate，iOS bundleIdentifier 与 Android package 改为 com.slate.app。
+  src/lib/fs.ts 的 ROOT 从 Documents/FShot 改为 Documents/Slate。db、拍摄、导出、缩略图和 store 都从 ROOT 取路径，没有另写一套目录。Web 预览的 localStorage 前缀从 fshot-fs 改为 slate-fs。
+  包名一变，新旧应用的沙盒互相不可见。澄清 Q5 确认新安装从空库开始，所以没有迁移代码。package.json 的 name 改为 slate。工程目录由人工从 D:\fshot 改为 D:\slate；当时进程占用目录，Rename-Item 没有成功。
+modules:
+  - app.json
+  - src/lib/fs.ts
+  - src/lib/permissions.ts
+  - src/lib/web-file-system.ts
+symbols:
+  - src/lib/fs.ts#ROOT
+  - src/lib/permissions.ts#permissionCopy
+  - src/lib/web-file-system.ts#LS_PREFIX
+contracts:
+  - "安装身份：com.slate.app，scheme slate"
+  - "文档目录：Paths.document/Slate，不迁移旧沙盒"
+  - "Web 预览存储前缀：slate-fs"
+repos:
+  - slate
+tags:
+  - product-identity
+  - file-system
+  - expo
+authority: draft
+valid_from: 0.1.0
+valid_until: null
+supersedes: []
+refs:
+  - .ai/specs/REF-2026-12-02-product-rename-slate.yaml
+  - .ai/notes/REF-2026-12-02-product-rename-slate.note.md
+evidence:
+  - "app.json name 为成片，slug 与 scheme 为 slate，包名为 com.slate.app"
+  - "src/lib/fs.ts ROOT 为 Slate；src 中没有 FShot 迁移代码"
+  - "npm run typecheck、vitest 79 项、jest 16 项和 expo lint 退出码均为 0"
+content_hash: sha256:a05435f9b4c1eeae93b555191ab5c9060bfdbc76d11c744fce2f9e1c359a57f3
+spec_id: REF-2026-12-02-product-rename-slate
+scope: single-repo
+provenance:
+  spec_id: REF-2026-12-02-product-rename-slate
+  repo: slate
+  branch: master
+  commit: null
+  target_branch: master
+  merged_to_target: false
+  reviewed_at: 2026-12-02T09:51:03.491Z
+  reviewed_by: ai
+  confirmation_blocker: 知识文件尚未进入 master 上的提交
+value_assessment:
+  schema_version: knowledge-value/v2
+  difficulty: standard
+  dimensions:
+    business_impact:
+      score: 2
+      evidence: 新安装身份读不到旧应用沙盒里的计划，用户打开的是空库。
+    reuse_scope:
+      score: 2
+      evidence: 文档目录、数据库、拍摄、导出和 Web 垫片都跟随 fs.ROOT 与安装身份。
+    technical_novelty:
+      score: 1
+      evidence: 包名变化会使系统分配新沙盒，因此不能在新应用里搬迁旧目录。
+    recurrence_risk:
+      score: 1
+      evidence: 以后改产品身份或工程目录时，还会碰到沙盒隔离和目录被占用。
+    contract_scope:
+      score: 2
+      evidence: bundle id、scheme、文档目录名和 Web localStorage 前缀同时改变。
+    evidence_quality:
+      score: 1
+      evidence: diff、typecheck、vitest、jest 和 review 都已记录。
+    durability:
+      score: 2
+      evidence: Slate、成片和 com.slate.app 是当前产品的长期身份。
+    duplication_penalty:
+      score: 0
+      evidence: KNOWLEDGE-2026-12-01-fshot-shooting-plan-app 只覆盖拍摄功能，不覆盖这次身份切换。
+  total: 11
+  mandatory_review: true
+  assessed_at: 2026-12-02T09:51:03.491Z
+  assessed_by: ai
+source:
+  code_note: .ai/notes/REF-2026-12-02-product-rename-slate.note.md
+  self_test: .ai/plans/REF-2026-12-02-product-rename-slate.execution.yaml#self_test
+  review: .ai/plans/REF-2026-12-02-product-rename-slate.execution.yaml#review
+iterations: []
+orchestrator_ref: null
+repo_facts: []

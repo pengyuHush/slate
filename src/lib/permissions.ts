@@ -18,11 +18,11 @@ export function isPermissionDenied(error: unknown): error is PermissionDeniedErr
 export const permissionCopy: Record<'camera' | 'library', { title: string; message: string }> = {
   camera: {
     title: '需要相机权限',
-    message: '拍摄要打开系统相机，请在系统设置里允许 FShot 使用相机和麦克风。',
+    message: '拍摄要打开系统相机，请在系统设置里允许成片使用相机和麦克风。',
   },
   library: {
     title: '需要相册权限',
-    message: '导入参考视频需要读取相册，请在系统设置里允许 FShot 访问照片。',
+    message: '导入参考视频需要读取相册，请在系统设置里允许成片访问照片。',
   },
 };
 

@@ -4,7 +4,7 @@
 
 type Part = string | { uri?: string };
 
-const LS_PREFIX = 'fshot-fs:';
+const LS_PREFIX = 'slate-fs:';
 const binary = new Map<string, Uint8Array>();
 
 const joinUri = (parts: Part[]): string =>

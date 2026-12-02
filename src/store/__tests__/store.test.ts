@@ -59,15 +59,15 @@ vi.mock('expo-file-system', () => {
 });
 
 vi.mock('../../lib/thumbs', () => ({
-  createReferenceThumb: vi.fn(async () => 'file:///documents/FShot/thumbs/ref.jpg'),
-  createClipThumb: vi.fn(async () => 'file:///documents/FShot/thumbs/clip.jpg'),
-  createMaterialThumb: vi.fn(async () => 'file:///documents/FShot/thumbs/mat.jpg'),
+  createReferenceThumb: vi.fn(async () => 'file:///documents/Slate/thumbs/ref.jpg'),
+  createClipThumb: vi.fn(async () => 'file:///documents/Slate/thumbs/clip.jpg'),
+  createMaterialThumb: vi.fn(async () => 'file:///documents/Slate/thumbs/mat.jpg'),
   backfillThumbnails: vi.fn(async () => 0),
   captureFrame: vi.fn(async () => null),
 }));
 
 vi.mock('../../lib/camera', () => ({
-  storeCapture: vi.fn(async () => ({ uri: 'file:///documents/FShot/plans/p1/shots/s1/cap.mp4', sizeBytes: 1234, durationMs: 5000 })),
+  storeCapture: vi.fn(async () => ({ uri: 'file:///documents/Slate/plans/p1/shots/s1/cap.mp4', sizeBytes: 1234, durationMs: 5000 })),
   captureVideo: vi.fn(async () => null),
   recoverPendingCapture: vi.fn(async () => null),
   requestCameraPermission: vi.fn(async () => true),
@@ -75,7 +75,7 @@ vi.mock('../../lib/camera', () => ({
 
 vi.mock('../../lib/video', () => ({
   importReferenceFile: vi.fn(async (_planId: string, referenceId: string) => ({
-    uri: `file:///documents/FShot/plans/p1/references/${referenceId}.mp4`,
+    uri: `file:///documents/Slate/plans/p1/references/${referenceId}.mp4`,
     sizeBytes: 999,
   })),
   pickVideoFromLibrary: vi.fn(async () => null),
@@ -142,7 +142,7 @@ describe('store: 参考视频与镜头', () => {
     const reference = useStore.getState().db.references.find((r) => r.id === refId);
     expect(reference?.durationMs).toBe(84000);
     expect(reference?.title).toBe('抖音原视频');
-    expect(reference?.thumbUri).toBe('file:///documents/FShot/thumbs/ref.jpg');
+    expect(reference?.thumbUri).toBe('file:///documents/Slate/thumbs/ref.jpg');
   });
 
   it('createClip 拒绝短于 0.8 秒的区间', () => {

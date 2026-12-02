@@ -1,0 +1,78 @@
+id: REF-2026-12-02-product-rename-slate
+version:
+  current: 0.1.0
+  target: 0.1.0
+  bump: none
+  source: package.json
+title: 产品名称仍显示为 FShot，应改为英文 Slate、中文成片
+type: refactor
+priority: P1
+status: READY_TO_COMMIT
+tags:
+  - product-name
+  - app-json
+  - fs-root
+  - me-screen
+reporter: wupen
+created: 2026-12-02
+difficulty:
+  level: standard
+  decided_by: human
+  reason: 只改当前仓的产品称呼，不改拍摄和剪辑行为；但显示名、本地目录和安装包名是不同契约，改错会让已有计划读不到或无法覆盖安装，需要先澄清再规划。
+description: |
+  ## 背景
+
+  应用目前对外叫 FShot。桌面名称、关于页、权限说明和说明文档都使用这个名字。
+  本地数据放在 Documents/FShot（src/lib/fs.ts 的 ROOT）。安装身份是 com.fshot.app，URL scheme 是 fshot。
+  父规格 FEAT-2026-12-01-shooting-plan-assistant 与 FEAT-2026-12-02-clip-cut-pause-and-precise-trim 已收口，不能回退承载这次改名。
+
+  ## 目标
+
+  英文产品名为 Slate，中文产品名为成片。用户能在桌面、关于页和说明里认出新名字。
+
+  ## 已确认范围
+
+  - 仓库：slate（D:\slate）
+  - 类型：重构
+  - 版本：当前 0.1.0，本需求进入当前版本，不单独升版本号
+  - 不改拍摄、拆镜头、归档导出的行为
+
+  ## 澄清结论
+
+  - 桌面、关于页和权限说明用中文名「成片」。英文名 Slate 用于 slug、scheme 和文档里的英文标识。
+  - 新应用的文档目录叫 Slate。不从旧应用沙盒迁移 FShot 数据，新安装从空库开始。
+  - 安装包名改为 com.slate.app，scheme 改为 slate。这是一个新应用，不能覆盖旧的 com.fshot.app。
+  - npm 包名改为 slate，工程目录从 D:\fshot 改为 D:\slate。
+
+  ## 明确不做
+
+  - 不实现拍摄指导、文案整理、辅助剪辑这些后续能力
+  - 不改级联删除规则
+  - 不引入账号或云同步
+acceptance_criteria:
+  - 桌面名称、关于页和权限说明使用「成片」，这些位置不再出现 FShot。
+  - slug 与 scheme 为 slate，iOS bundle id 与 Android package 为 com.slate.app。
+  - 新应用的文档目录名为 Slate，且没有把旧应用沙盒里的 FShot 数据搬过来的代码。
+  - package.json 的 name 为 slate，仓库目录为 D:\slate。
+  - README 用「成片」和 Slate 介绍应用。
+related:
+  repos: [slate]
+  parent_spec: FEAT-2026-12-01-shooting-plan-assistant
+target:
+  repo: slate
+  repo_root: D:\slate
+  artifact_root: D:\slate\.ai
+constraints:
+  architecture_consistency:
+    mode: default
+    activated_by: none
+inputs:
+  attachments: []
+  conversation_decisions:
+    - type: refactor
+    - title: 产品名称仍显示为 FShot，应改为英文 Slate、中文成片
+    - priority: P1
+    - difficulty: standard
+    - scope: 仅当前仓
+    - version: 0.1.0 bump none
+    - flow_mode: auto

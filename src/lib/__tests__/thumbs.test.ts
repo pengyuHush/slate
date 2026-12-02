@@ -86,10 +86,10 @@ describe('captureFrame', () => {
   });
 
   it('按指定时间点抽帧并落到目标文件', async () => {
-    const dest = new File('file:///doc/FShot/thumbs/t1.jpg');
+    const dest = new File('file:///doc/Slate/thumbs/t1.jpg');
     const uri = await captureFrame('file:///doc/a.mp4', 3200, dest);
-    expect(uri).toBe('file:///doc/FShot/thumbs/t1.jpg');
-    expect(memory.files.has('file:///doc/FShot/thumbs/t1.jpg')).toBe(true);
+    expect(uri).toBe('file:///doc/Slate/thumbs/t1.jpg');
+    expect(memory.files.has('file:///doc/Slate/thumbs/t1.jpg')).toBe(true);
     expect(vi.mocked(getThumbnailAsync).mock.calls[0]?.[1]).toMatchObject({ time: 3200 });
   });
 

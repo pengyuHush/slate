@@ -1,0 +1,78 @@
+{
+  "schema_version": "spec-state/v2",
+  "spec_id": "REF-2026-12-02-product-rename-slate",
+  "current_state": "READY_TO_COMMIT",
+  "revision": 12,
+  "updated_by_session": "session-7365fc62-6366-4eed-8025-f2651f663693",
+  "updated_at": "2026-12-02T09:53:58.846Z",
+  "history": [
+    {
+      "event": "SPEC_CREATED",
+      "actor": "session-f357bad0-004d-413a-8c71-0381a4c7be08",
+      "at": "2026-12-02T09:40:00.000Z",
+      "difficulty": "standard",
+      "parent_spec": "FEAT-2026-12-01-shooting-plan-assistant",
+      "reason": "父规格已收口，产品改名会触及显示名、本地目录和安装包名，新建独立规格。"
+    },
+    {
+      "event": "SPEC_SUBMITTED_FOR_CLARIFICATION",
+      "actor": "session-f357bad0-004d-413a-8c71-0381a4c7be08",
+      "at": "2026-12-02T09:28:55.274Z"
+    },
+    {
+      "event": "CLARIFICATION_COMPLETED",
+      "actor": "session-f357bad0-004d-413a-8c71-0381a4c7be08",
+      "at": "2026-12-02T09:31:18.580Z"
+    },
+    {
+      "event": "PLAN_WRITTEN",
+      "actor": "session-f357bad0-004d-413a-8c71-0381a4c7be08",
+      "at": "2026-12-02T09:31:24.241Z"
+    },
+    {
+      "event": "PLAN_APPROVED",
+      "actor": "human",
+      "at": "2026-12-02T09:34:42.649Z"
+    },
+    {
+      "event": "CODE_STARTED",
+      "actor": "session-f357bad0-004d-413a-8c71-0381a4c7be08",
+      "at": "2026-12-02T09:36:22.934Z"
+    },
+    {
+      "event": "SELF_TEST_PASSED",
+      "actor": "session-7365fc62-6366-4eed-8025-f2651f663693",
+      "at": "2026-12-02T09:48:00.828Z"
+    },
+    {
+      "event": "REVIEW_PASSED",
+      "actor": "session-7365fc62-6366-4eed-8025-f2651f663693",
+      "at": "2026-12-02T09:51:03.491Z"
+    },
+    {
+      "event": "KNOWLEDGE_CREATED",
+      "actor": "session-7365fc62-6366-4eed-8025-f2651f663693",
+      "at": "2026-12-02T09:53:31.421Z"
+    },
+    {
+      "event": "LESSON_CREATED",
+      "actor": "session-7365fc62-6366-4eed-8025-f2651f663693",
+      "at": "2026-12-02T09:53:31.733Z"
+    },
+    {
+      "event": "DOC_UPDATED",
+      "actor": "session-7365fc62-6366-4eed-8025-f2651f663693",
+      "at": "2026-12-02T09:53:32.009Z"
+    },
+    {
+      "event": "CLOSURE_CLEANED",
+      "actor": "session-7365fc62-6366-4eed-8025-f2651f663693",
+      "at": "2026-12-02T09:53:32.798Z"
+    },
+    {
+      "event": "CLOSURE_COMPLETED",
+      "actor": "session-7365fc62-6366-4eed-8025-f2651f663693",
+      "at": "2026-12-02T09:53:58.846Z"
+    }
+  ]
+}

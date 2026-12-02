@@ -1,4 +1,4 @@
-# FShot 拍摄计划助手
+# 成片 · Slate 拍摄计划助手
 
 > 功能技术说明。Spec：`FEAT-2026-12-01-shooting-plan-assistant`。最后更新：2026-12-01。
 
@@ -28,7 +28,7 @@
 
 1. **建计划**：`store.createPlan` → `db.plans` 头部插入 → 首页 Hero/列表读 `planStats`。
 2. **导入参考视频**：`lib/video.pickVideoFromLibrary` 取相册视频 → `importReferenceFile` 复制到
-   `Documents/FShot/plans/<planId>/references/<refId>.<ext>` → 入库。
+   `Documents/Slate/plans/<planId>/references/<refId>.<ext>` → 入库。
 3. **拆参考镜头**：`LoopVideo` 播放（`loopRange=false`），点「标记起点」记录 `markStartMs`，
    点「截取此刻」用 `resolveCutRange` 算区间 → `checkRange` 校验（≥800ms 且不越界）后主视频暂停。
    新建命名卡可拖起止点，小窗用另一个暂停的 `LoopVideo` 显示正在拖的一端 → 命名+标签 → `store.createClip`。
@@ -43,7 +43,7 @@
 ## 数据与契约
 
 - `Db`（`src/domain/types.ts`）：`schemaVersion: 1`，含 plans / references / clips / shots / materials / tags。
-- 持久化：`Documents/FShot/db.json`，写入走 `tmp → prev → 正式` 原子替换（`src/lib/fs.ts`）。
+- 持久化：`Documents/Slate/db.json`，写入走 `tmp → prev → 正式` 原子替换（`src/lib/fs.ts`）。
 - 目录：磁盘用 id 命名；「序号_镜头名」只出现在导出包与归档页展示。
 - 导出：ZIP 内保留目录条目（空镜头在 PC 上仍是空文件夹）。
 

@@ -1,4 +1,4 @@
-# FShot · 拍摄计划助手
+# 成片 · Slate
 
 用热点短视频当参考，把长视频拆成一个个**参考镜头**，再按镜头逐个拍自己的素材，最后按镜头名归档、打包导出到电脑剪辑。
 iOS / Android 通用，单机运行，没有账号也没有云同步。
@@ -17,7 +17,7 @@ iOS / Android 通用，单机运行，没有账号也没有云同步。
 需要 Node 18+，手机装 **Expo Go**（应用商店搜索，需支持 SDK 58）。
 
 ```powershell
-cd D:\fshot
+cd D:\slate
 npm install
 npx expo start
 ```
@@ -64,7 +64,7 @@ npx expo start --web
 
 **Windows 本机直接构建走不通**（已实测）：React Native 新架构的 C++ codegen 会生成很长的对象目录，
 `ninja` 在 Windows 上撞到 260 字符路径上限，报
-`ninja: error: mkdir(...react_codegen_safeareacontext.dir/D_/fshot/node_modules/...)`。
+`ninja: error: mkdir(...react_codegen_safeareacontext.dir/D_/slate/node_modules/...)`。
 换 `subst` 短盘符、把工程拷到 `D:\a` 都试过，仍然失败。
 
 ### 方案 A：WSL 本机构建（已跑通，推荐）
@@ -80,9 +80,9 @@ npx expo start --web
 #    sdkmanager 装：platform-tools、platforms;android-37.0、build-tools;37.0.0、cmake;3.22.1、ndk;27.1.12297006
 
 # 2. 源码同步到 WSL 并安装依赖（官方 registry，npmmirror 缺 expo-video-thumbnails）
-tar -C /mnt/d/fshot --exclude=node_modules --exclude=.git --exclude=dist --exclude=android --exclude=.expo -cf - . \
-  | tar -C ~/fshot -xf -
-cd ~/fshot && npm install --registry=https://registry.npmjs.org/ --legacy-peer-deps
+tar -C /mnt/d/slate --exclude=node_modules --exclude=.git --exclude=dist --exclude=android --exclude=.expo -cf - . \
+  | tar -C ~/slate -xf -
+cd ~/slate && npm install --registry=https://registry.npmjs.org/ --legacy-peer-deps
 
 # 3. 生成原生工程并把 Maven 仓库换成阿里云（WSL 连不上 repo1/plugins.gradle.org）
 npx expo prebuild --platform android --no-install --clean
@@ -92,7 +92,7 @@ npx expo prebuild --platform android --no-install --clean
 #      maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
 
 # 4. 出包（只编 arm64，省一半时间）
-cd ~/fshot/android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+cd ~/slate/android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 #    产物：android/app/build/outputs/apk/release/app-release.apk
 ```
 
@@ -103,7 +103,7 @@ cd ~/fshot/android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64
 
 ```powershell
 git add -A
-git commit -m "feat(app): 新增 FShot 拍摄计划助手（Expo/RN 双端）"
+git commit -m "feat(app): 新增成片 Slate 拍摄计划助手（Expo/RN 双端）"
 npx eas-cli login          # 没有 Expo 账号就免费注册
 npm run build:apk          # 见 eas.json 的 preview profile → APK
 ```
@@ -135,7 +135,7 @@ src/
 ## 数据存在哪
 
 ```text
-Documents/FShot/                       ← iOS「文件」App 里可见（已开 UIFileSharing）
+Documents/Slate/                       ← iOS「文件」App 里可见（已开 UIFileSharing）
   db.json                              全部计划 / 镜头 / 素材元数据（写入走 tmp → prev → 正式 原子替换）
   plans/<planId>/references/<id>.mp4   导入的参考视频副本
   plans/<planId>/shots/<shotId>/*.mp4  拍摄素材，按镜头分目录

@@ -12,7 +12,7 @@ import { unzipSync } from 'fflate';
  * 这比之前的内存桩更接近真机行为（内存桩只用了 7 字节的块）。
  */
 
-const root = mkdtempSync(path.join(tmpdir(), 'fshot-zip-'));
+const root = mkdtempSync(path.join(tmpdir(), 'slate-zip-'));
 
 const toPath = (uri: string) => path.join(root, uri.replace(/^file:\/\/\//, ''));
 

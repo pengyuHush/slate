@@ -57,7 +57,7 @@ export default function MeScreen() {
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>关于 FShot</Text>
+        <Text style={styles.cardTitle}>关于成片</Text>
         <Text style={styles.aboutText}>
           用热点视频当参考，把长视频拆成一个个参考镜头，再按镜头逐个拍。所有数据只存在这台手机上，没有账号、没有云同步。
         </Text>

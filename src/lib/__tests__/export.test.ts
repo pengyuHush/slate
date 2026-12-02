@@ -118,8 +118,8 @@ function seedDb(): Db {
     { id: 's3', planId: 'p1', index: 3, name: '还没有素材', tagId: null, referenceId: 'r1', startMs: 0, endMs: 1000, createdAt: 0 },
   );
   db.materials.push(
-    { id: 'm1', shotId: 's1', uri: 'file:///docs/FShot/plans/p1/shots/s1/a.mp4', thumbUri: null, durationMs: 1000, sizeBytes: 3, favorite: false, createdAt: 100 },
-    { id: 'm2', shotId: 's1', uri: 'file:///docs/FShot/plans/p1/shots/s1/b.mov', thumbUri: null, durationMs: 1000, sizeBytes: 2, favorite: true, createdAt: 200 },
+    { id: 'm1', shotId: 's1', uri: 'file:///docs/Slate/plans/p1/shots/s1/a.mp4', thumbUri: null, durationMs: 1000, sizeBytes: 3, favorite: false, createdAt: 100 },
+    { id: 'm2', shotId: 's1', uri: 'file:///docs/Slate/plans/p1/shots/s1/b.mov', thumbUri: null, durationMs: 1000, sizeBytes: 2, favorite: true, createdAt: 200 },
   );
   return db;
 }
@@ -128,8 +128,8 @@ describe('导出目录结构', () => {
   beforeEach(() => memory.files.clear());
 
   it('zip 内为「计划名/序号_镜头名/序号_序号.ext」，空镜头保留空目录', async () => {
-    memory.files.set('file:///docs/FShot/plans/p1/shots/s1/a.mp4', new Uint8Array([1, 2, 3]));
-    memory.files.set('file:///docs/FShot/plans/p1/shots/s1/b.mov', new Uint8Array([4, 5]));
+    memory.files.set('file:///docs/Slate/plans/p1/shots/s1/a.mp4', new Uint8Array([1, 2, 3]));
+    memory.files.set('file:///docs/Slate/plans/p1/shots/s1/b.mov', new Uint8Array([4, 5]));
 
     const db = seedDb();
     const entries = zipEntriesOf(db, 'p1');
