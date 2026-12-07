@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ClipNameSheet } from '../../../../src/components/ClipNameSheet';
 import { LoopVideo, type LoopVideoHandle } from '../../../../src/components/LoopVideo';
 import { PrimaryButton } from '../../../../src/components/PrimaryButton';
@@ -40,6 +41,10 @@ export default function ReferenceBreakdownScreen() {
   const tagById = useMemo(() => new Map(db.tags.map((t) => [t.id, t])), [db.tags]);
 
   const playerRef = useRef<LoopVideoHandle>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const listAnchorY = useRef(0);
+  const insets = useSafeAreaInsets();
+  const [stageHeight, setStageHeight] = useState(0);
   const [currentMs, setCurrentMs] = useState(0);
   const [markStartMs, setMarkStartMs] = useState<number | null>(null);
   const [playing, setPlaying] = useState(true);
@@ -95,6 +100,12 @@ export default function ReferenceBreakdownScreen() {
     setMarkStartMs(Math.round(currentMs));
   };
 
+  const scrollToClips = () => {
+    const y = listAnchorY.current;
+    if (y > 0) scrollRef.current?.scrollTo({ y, animated: true });
+    else scrollRef.current?.scrollToEnd({ animated: true });
+  };
+
   const onCut = () => {
     const range = resolveCutRange(currentMs, markStartMs, lastEndMs);
     const result = checkRange(range, reference.durationMs);
@@ -144,8 +155,18 @@ export default function ReferenceBreakdownScreen() {
         </Pressable>
       }
     >
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.playerWrap}>
+      <ScrollView
+        ref={scrollRef}
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        onLayout={(event) => {
+          const next = event.nativeEvent.layout.height;
+          setStageHeight((prev) => (prev === next ? prev : next));
+        }}
+      >
+        <View style={[styles.stage, stageHeight > 0 ? { height: stageHeight } : null]}>
+          <View style={styles.playerWrap}>
           <LoopVideo
             uri={reference.uri}
             startMs={0}
@@ -188,21 +209,37 @@ export default function ReferenceBreakdownScreen() {
               }}
             />
           </View>
+          </View>
+
+          <View style={styles.cutRow}>
+            <Pressable accessibilityRole="button" onPress={onMarkStart} style={styles.markBtn}>
+              <Text style={styles.markGlyph}>⚑</Text>
+              <Text style={styles.markLabel}>标记起点</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={onCut} style={styles.cutBtn}>
+              <Text style={styles.cutLabel}>
+                截取此刻 {formatDuration(Math.max(0, currentMs - (markStartMs ?? lastEndMs)))}
+              </Text>
+            </Pressable>
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="查看已拆解列表"
+            onPress={scrollToClips}
+            style={[styles.listJump, { marginBottom: Math.max(insets.bottom, space.md) }]}
+          >
+            <Text style={styles.listJumpLabel}>查看已拆解列表</Text>
+            <Text style={styles.listJumpChevron}>↓</Text>
+          </Pressable>
         </View>
 
-        <View style={styles.cutRow}>
-          <Pressable accessibilityRole="button" onPress={onMarkStart} style={styles.markBtn}>
-            <Text style={styles.markGlyph}>⚑</Text>
-            <Text style={styles.markLabel}>标记起点</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={onCut} style={styles.cutBtn}>
-            <Text style={styles.cutLabel}>
-              截取此刻 {formatDuration(Math.max(0, currentMs - (markStartMs ?? lastEndMs)))}
-            </Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.clipSection}>
+        <View
+          style={styles.clipSection}
+          onLayout={(event) => {
+            listAnchorY.current = event.nativeEvent.layout.y;
+          }}
+        >
           <View style={styles.clipHeader}>
             <Text style={styles.clipTitle}>已拆出 {clips.length} 个镜头</Text>
             <Pressable
@@ -336,10 +373,12 @@ function rangeProblemMessage(problem: RangeProblem | undefined): string {
 
 const styles = StyleSheet.create({
   content: { paddingBottom: space.xxl },
+  scroll: { flex: 1 },
+  stage: { width: '100%' },
   missing: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   missingText: { color: colors.textSecondary },
   doneText: { color: colors.accent, fontSize: fontSize.lg, fontWeight: '600' },
-  playerWrap: { width: '100%', aspectRatio: 16 / 10 },
+  playerWrap: { flex: 1, width: '100%', minHeight: 220, overflow: 'hidden', backgroundColor: colors.surface2 },
   sourceChip: {
     position: 'absolute',
     top: 12,
@@ -353,7 +392,8 @@ const styles = StyleSheet.create({
   sourceText: { color: colors.white, fontSize: fontSize.xs },
   playBtn: {
     position: 'absolute',
-    top: '38%',
+    top: '50%',
+    marginTop: -27,
     alignSelf: 'center',
     width: 54,
     height: 54,
@@ -380,6 +420,19 @@ const styles = StyleSheet.create({
   markLabel: { color: colors.textPrimary, fontSize: fontSize.body, fontWeight: '600' },
   cutBtn: { flex: 1, height: 48, borderRadius: radius.md, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   cutLabel: { color: colors.onAccent, fontSize: fontSize.lg, fontWeight: '700' },
+  listJump: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: space.lg,
+    paddingHorizontal: space.lg,
+    height: 36,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+  },
+  listJumpLabel: { color: colors.textPrimary, fontSize: fontSize.md, fontWeight: '600' },
+  listJumpChevron: { color: colors.accent, fontSize: fontSize.md, fontWeight: '700' },
   clipSection: { paddingHorizontal: space.lg, marginTop: space.xl, gap: space.md },
   clipHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   clipTitle: { fontSize: fontSize.xl, fontWeight: '600', color: colors.textPrimary },
