@@ -1,0 +1,24 @@
+spec_id: BUG-2026-12-07-back-follows-history-not-hierarchy
+status: SELF_TESTED
+changes:
+  - app/plan/[planId]/select-clips.tsx: 「去计划」改为 router.dismissTo
+  - app/plan/[planId]/archive.tsx: 「返回计划」改为 router.dismissTo
+  - app/plan/[planId]/index.tsx: 删除计划后改为 router.dismissTo('/(tabs)')
+  - src/components/LoopVideo.tsx: useFocusEffect 失焦暂停、回到页面按离开前状态恢复
+  - jest.setup.ts: expo-router 桩补 useFocusEffect、dismissTo
+  - package.json: jest.transformIgnorePatterns 加入 standard-navigation
+  - src/__tests__/navStack.rtest.tsx: 新增 4 条回归（真实 expo-router）
+  - src/__diag__: 取证测试已删除
+self_test:
+  - command: npx jest src/__tests__/navStack.rtest.tsx
+    result: 4 passed
+  - command: npx tsc --noEmit
+    result: pass
+  - command: npx expo lint
+    result: pass
+  - command: npm run test:all
+    result: vitest 97 passed；jest 3 suites / 24 passed
+  - item: 真机验收（APK）
+    result: pending，需用户重新打包后按 Spec 复现步骤验证
+notes:
+  - expo-video 的播放器释放推迟到微任务，useFocusEffect 清理时调用 pause 在卸载场景下安全

@@ -9,10 +9,15 @@ jest.mock('expo-router', () => {
   const push = jest.fn();
   const replace = jest.fn();
   const back = jest.fn();
+  const dismissTo = jest.fn();
   const params = { value: {} as Record<string, string> };
+  const ReactActual = jest.requireActual<typeof import('react')>('react');
   return {
     __esModule: true,
-    useRouter: () => ({ push, replace, back }),
+    useRouter: () => ({ push, replace, back, dismissTo }),
+    useFocusEffect: (effect: () => void | (() => void)) => {
+      ReactActual.useEffect(effect, [effect]);
+    },
     useLocalSearchParams: () => params.value,
     __setParams: (next: Record<string, string>) => {
       params.value = next;
@@ -20,7 +25,7 @@ jest.mock('expo-router', () => {
     useNavigation: () => ({ navigate: jest.fn() }),
     Stack: ({ children }: { children?: React.ReactNode }) => children ?? null,
     Tabs: ({ children }: { children?: React.ReactNode }) => children ?? null,
-    router: { push, replace, back },
+    router: { push, replace, back, dismissTo },
   };
 });
 

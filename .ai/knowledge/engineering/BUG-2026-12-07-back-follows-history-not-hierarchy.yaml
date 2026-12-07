@@ -1,0 +1,99 @@
+schema_version: kdd-knowledge/v1
+id: BUG-2026-12-07-back-follows-history-not-hierarchy
+spec_id: BUG-2026-12-07-back-follows-history-not-hierarchy
+version: 0.1.0
+title: 回上级用 replace 导致页面重复压栈，被盖住的拆解页继续播放原视频
+document_type: engineering
+summary: 「去计划」「返回计划」、删除计划回首页三处用 router.replace，只替换当前页，计划详情和首页被重复压栈，返回时按历史来回倒退。改为 router.dismissTo，回到栈里已有的那一页。LoopVideo 加 useFocusEffect，页面失焦就暂停，回来按离开前的状态恢复。
+what_happened: |
+  Android APK 上在计划详情、拆解页、选择镜头、拍摄页之间来回跳转后，连续返回时计划详情和拆解页交替出现多次，
+  拍摄页还能听到整段参考视频的声音。录屏见 .ai/spec-assets/BUG-2026-12-07-back-follows-history-not-hierarchy/back-press.mp4。
+  选择镜头页「去计划」用 router.replace('/plan/<id>')，把选择页换成一份新的计划详情，下面的拆解页和旧计划详情都还在。
+  用真实 expo-router 58 的 renderRouter 复现：两轮后根栈为 (tabs)/plan/reference/plan/reference/plan/shoot，与录屏返回顺序一致。
+  归档页「返回计划」同理；计划详情删除计划后 replace('/(tabs)') 得到 (tabs)/(tabs)。
+  被压住的拆解页仍挂载，LoopVideo 用 autoPlay 播整段原视频，且没有任何失焦处理，所以在拍摄页仍能听到。
+  正常层级下同样存在：拆解页进选择镜头或标签管理时，原视频在后面继续播。
+  修复：三处改为 router.dismissTo(href)，它往回弹到栈里已有的目标页，找不到才替换当前页。
+  LoopVideo 用 expo-router 的 useFocusEffect，失焦时记下 player.playing 并暂停，重新聚焦时离开前在播才恢复。
+  expo-video 的播放器释放推迟到微任务，焦点清理里调用 pause 在卸载时也安全。
+  排除方案：Stack.Screen 的 dangerouslySingular 配合 push 只把已有页面挪到栈顶，上面的页面仍留在历史里。
+modules:
+  - app/plan/[planId]/select-clips.tsx
+  - app/plan/[planId]/archive.tsx
+  - app/plan/[planId]/index.tsx
+  - src/components/LoopVideo.tsx
+repos:
+  - slate
+symbols:
+  - src/components/LoopVideo.tsx#LoopVideo
+  - app/plan/[planId]/select-clips.tsx#SelectClipsScreen
+  - app/plan/[planId]/archive.tsx#ArchiveScreen
+  - app/plan/[planId]/index.tsx#PlanDetailScreen
+contracts:
+  - 页面跳转规则为「去重返回」：返回回到上一页，同一页面在栈里只保留一份
+  - 从镜头库进入拆解页，返回回到镜头库
+tags:
+  - navigation
+  - expo-router
+  - LoopVideo
+authority: draft
+valid_from: 0.1.0
+valid_until: null
+supersedes: []
+refs:
+  - .ai/specs/BUG-2026-12-07-back-follows-history-not-hierarchy.yaml
+  - .ai/plans/BUG-2026-12-07-back-follows-history-not-hierarchy.plan.yaml
+  - .ai/notes/BUG-2026-12-07-back-follows-history-not-hierarchy.note.md
+evidence:
+  - src/__tests__/navStack.rtest.tsx：真实 expo-router 下 4 条回归通过（栈去重、归档返回、删除计划、失焦暂停与恢复）
+  - npm run test:all：vitest 97 passed，jest 24 passed；tsc 与 expo lint 通过
+content_hash: null
+scope: single-repo
+provenance:
+  spec_id: BUG-2026-12-07-back-follows-history-not-hierarchy
+  repo: slate
+  branch: main
+  commit: null
+  target_branch: main
+  merged_to_target: false
+  reviewed_at: null
+  reviewed_by: null
+  confirmation_blocker: 修复还没有提交，真机验收待重新打包。
+value_assessment:
+  schema_version: knowledge-value/v2
+  difficulty: simple
+  dimensions:
+    business_impact:
+      score: 2
+      evidence: 返回是所有页面的主操作，拍摄页混入原视频声音直接干扰拍摄。
+    reuse_scope:
+      score: 2
+      evidence: 以后新增任何「回上级」按钮或播放器页面都会遇到同样问题。
+    technical_novelty:
+      score: 1
+      evidence: replace 看起来像「回到计划」，实际只替换当前页；被盖住的屏幕不卸载也不暂停。
+    recurrence_risk:
+      score: 1
+      evidence: 新页面若继续用 replace 回上级，会再次叠栈。
+    contract_scope:
+      score: 1
+      evidence: 确立了「去重返回」的页面跳转规则。
+    evidence_quality:
+      score: 2
+      evidence: 录屏 + 真实路由复现栈结构 + 回归测试。
+    durability:
+      score: 2
+      evidence: expo-router 58 的 replace / dismissTo 语义与 native-stack 不卸载下层页面都是稳定行为。
+    duplication_penalty:
+      score: 0
+      evidence: 已有知识没有覆盖页面跳转与失焦播放。
+  total: 11
+  mandatory_review: false
+  assessed_at: 2026-12-07T07:40:00.000Z
+  assessed_by: ai
+source:
+  code_note: .ai/notes/BUG-2026-12-07-back-follows-history-not-hierarchy.note.md
+  self_test: .ai/plans/BUG-2026-12-07-back-follows-history-not-hierarchy.execution.yaml
+  review: null
+orchestrator_ref: null
+repo_facts: []

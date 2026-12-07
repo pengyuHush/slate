@@ -102,7 +102,7 @@ export default function ArchiveScreen() {
         <PrimaryButton
           label="返回计划"
           variant="ghost"
-          onPress={() => router.replace(`/plan/${plan.id}`)}
+          onPress={() => router.dismissTo(`/plan/${plan.id}`)}
         />
       </ScrollView>
     </ScreenShell>

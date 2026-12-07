@@ -63,7 +63,7 @@ export default function SelectClipsScreen() {
     const skippedNote = result.skipped > 0 ? `，另有 ${result.skipped} 个已在清单中，未重复添加` : '';
     Alert.alert('已加入计划', `${result.added} 个镜头已汇总到计划的镜头清单${skippedNote}`, [
       { text: '继续选', onPress: () => undefined },
-      { text: '去计划', onPress: () => router.replace(`/plan/${planId}`) },
+      { text: '去计划', onPress: () => router.dismissTo(`/plan/${planId}`) },
     ]);
   };
 

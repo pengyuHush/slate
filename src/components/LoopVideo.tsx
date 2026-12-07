@@ -1,3 +1,4 @@
+import { useFocusEffect } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import React, { useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
@@ -117,6 +118,19 @@ export function LoopVideo({
     seek(startMs);
     if (autoPlay) applyPlay(player);
   }, [player, seek, startMs, autoPlay]);
+
+  // 被新页面盖住的屏幕仍然挂载，不暂停就会在后台继续出声
+  const resumeOnFocusRef = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (resumeOnFocusRef.current) applyPlay(player);
+      resumeOnFocusRef.current = false;
+      return () => {
+        resumeOnFocusRef.current = player.playing;
+        applyPause(player);
+      };
+    }, [player]),
+  );
 
   return (
     <View style={[styles.wrap, style]}>

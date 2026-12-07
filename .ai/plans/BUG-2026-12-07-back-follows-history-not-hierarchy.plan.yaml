@@ -1,0 +1,44 @@
+spec_id: BUG-2026-12-07-back-follows-history-not-hierarchy
+root_cause: |
+  三处「回到上级页面」用了 router.replace（选择镜头「去计划」、归档「返回计划」、删除计划后回首页）。
+  replace 只替换当前页，不回到栈里已有的那一份，导致计划详情、首页重复压栈，返回时按历史来回倒退。
+  被压在下面的拆解页仍挂载，LoopVideo 不处理页面失焦，autoPlay 的整段原视频在拍摄页继续发声。
+  证据：真实 expo-router 58 renderRouter 复现根栈 (tabs)/plan/reference/plan/reference/plan/shoot，
+  与录屏返回顺序一致；改用 dismissTo 后为 (tabs)/plan/shoot；replace('/(tabs)') 得到 (tabs)/(tabs)。
+affected_repos:
+  - slate
+affected_modules:
+  - app/plan/[planId]/select-clips.tsx
+  - app/plan/[planId]/archive.tsx
+  - app/plan/[planId]/index.tsx
+  - src/components/LoopVideo.tsx
+  - jest.setup.ts
+  - package.json（jest.transformIgnorePatterns）
+risk:
+  - dismissTo 在栈里找不到目标时会替换当前页：从「我的」进入归档再点「返回计划」会变成 首页/计划详情，符合预期
+  - 删除计划后若栈底不是首页（理论上不存在），dismissTo 会退化为替换
+  - 失焦暂停只记住「离开前是否在播」，回来按原状态恢复；拆解页、拍摄页自己的 playing 状态不会被打乱
+  - 拍摄页拉起系统相机不是页面切换，现有 onRecord 的暂停/恢复逻辑不变
+  - jest.setup.ts 的 expo-router 桩需要补 useFocusEffect / dismissTo，否则现有 screens.rtest 会报错
+implementation_steps:
+  - slate: select-clips.tsx「去计划」改为 router.dismissTo(`/plan/${planId}`)
+  - slate: archive.tsx「返回计划」改为 router.dismissTo(`/plan/${plan.id}`)
+  - slate: index.tsx 删除计划后改为 router.dismissTo('/(tabs)')
+  - slate: LoopVideo 用 expo-router 的 useFocusEffect，失焦时记录 player.playing 并暂停，重新聚焦时若离开前在播则恢复
+  - slate: jest.setup.ts 的 expo-router 桩补 useFocusEffect（渲染时执行一次）和 router.dismissTo
+  - slate: 取证测试改为回归测试 src/__tests__/navStack.rtest.tsx，package.json jest.transformIgnorePatterns 加入 standard-navigation；删除 src/__diag__
+self_test_plan:
+  - 回归测试：计划 → 拆解 → 选择 → dismissTo 计划，两轮后进拍摄，根栈为 (tabs)/plan/shoot
+  - 回归测试：计划详情 dismissTo('/(tabs)') 后根栈只有一个 (tabs)
+  - 回归测试：归档 dismissTo 计划，栈里有计划时回到它；没有时替换成计划详情
+  - npx tsc --noEmit、npx expo lint、npm run test:all 通过
+  - 真机：按 Spec 复现步骤操作后连续返回为 拍摄页 → 计划详情 → 首页；拍摄页听不到原视频；拆解页进选择镜头时原视频暂停，返回后继续
+matched_lessons:
+  - LESSON-2026-12-02-local-player-heap-cap（不新增播放器，只改 LoopVideo 播放控制，缓冲上限不变）
+status: APPROVED
+knowledge_decision:
+  choice: both
+  decided_by: human
+  decided_at: 2026-12-07
+  engineering: .ai/knowledge/engineering/BUG-2026-12-07-back-follows-history-not-hierarchy.yaml
+  lesson: .ai/knowledge/lessons/LESSON-2026-12-07-back-to-parent-use-dismissto.yaml

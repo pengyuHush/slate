@@ -1,0 +1,77 @@
+id: BUG-2026-12-07-back-follows-history-not-hierarchy
+version:
+  current: 0.1.0
+  target: 0.1.0
+  bump: none
+  source: package.json
+title: 连续点返回时页面来回反复，拍摄页还能听到整段参考视频在播
+type: bug
+priority: P1
+status: DONE
+tags:
+  - navigation
+  - expo-router
+  - LoopVideo
+reporter: wupen
+created: 2026-12-07
+difficulty:
+  level: simple
+  decided_by: agent
+  reason: 只涉及当前仓的页面跳转写法和播放器失焦处理，不改数据契约。
+diff_estimate:
+  files: 4
+  lines: 40
+description: |
+  ## 现象
+
+  在 Android 真机（EAS 打的安装包）上，在计划详情、拆解参考视频、选择参考镜头、拍摄页之间来回跳转后，
+  连续点返回，页面不是一层层回到首页，而是按操作历史倒退：计划详情和拆解页会交替出现多次。
+  录屏（约 17 秒）里一路返回经过：拍摄页 → 计划详情 ×2 → 拆解页 ×3 → 计划详情 → 拆解页 ×3 → 计划详情 → 首页。
+
+  同时，在拍摄页播放参考镜头时，还能听到整段参考视频（拆解页里的那个原视频）在继续播放。
+
+  ## 期望（用户已确认）
+
+  - 采用「去重」规则：返回仍回到上一页，但同一个页面在导航栈里只保留一份，不出现来回反复。
+  - 从「镜头库」tab 进入拆解页，返回回到镜头库。
+  - 页面不可见时，该页的播放器自动暂停；回到该页再恢复。
+
+  ## 复现（已知）
+
+  1. 首页进入计划详情，点参考视频进入拆解页。
+  2. 点「多选汇总」或「加入计划镜头清单」，选镜头后点「加入计划」→「去计划」。
+  3. 重复 1–2 若干次，然后在计划详情点「开始拍摄」。
+  4. 拍摄页能听到整段参考视频的声音；连续点返回，计划详情和拆解页交替出现。
+
+  录屏：.ai/spec-assets/BUG-2026-12-07-back-follows-history-not-hierarchy/back-press.mp4
+
+  ## 根因
+
+  三处「回到上级页面」用了 router.replace：选择镜头页的「去计划」、归档页的「返回计划」、
+  计划详情删除计划后回首页。replace 只把当前这一页换成目标页，不会回到栈里已有的那一份，
+  于是计划详情、首页被重复压栈。按复现步骤两轮后，根栈为
+  首页 / 计划详情 / 拆解页 / 计划详情 / 拆解页 / 计划详情 / 拍摄页，与录屏的返回顺序一致。
+
+  被压在下面的拆解页仍然挂载。它的 LoopVideo 用 autoPlay 播放整段原视频，
+  LoopVideo 没有任何「页面失焦就暂停」的处理，所以在拍摄页仍能听到原视频。
+  同样的问题在正常层级下也存在：拆解页进入选择镜头或标签管理时，原视频会在后面继续播放。
+acceptance_criteria:
+  - 按上面的复现步骤操作后，连续点返回：拍摄页 → 计划详情 → 首页，中间不再出现拆解页或第二份计划详情。
+  - 「去计划」「返回计划」回到已有的计划详情，而不是再叠一份新的。
+  - 从镜头库进入拆解页，返回回到镜头库。
+  - 拍摄页只听到参考镜头的声音；拆解页进入选择镜头或标签管理时，原视频暂停，返回后按离开前的状态恢复。
+checklist:
+  - 改动是否仅限单仓
+  - 是否改变已有页面入口
+related:
+  repos:
+    - slate
+target:
+  repo: slate
+  repo_root: D:\slate
+  artifact_root: D:\slate\.ai
+inputs:
+  attachments:
+    - path: .ai/spec-assets/BUG-2026-12-07-back-follows-history-not-hierarchy/back-press.mp4
+      description: 连续点返回时页面按历史倒退的录屏
+      source: conversation

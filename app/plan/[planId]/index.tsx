@@ -92,7 +92,7 @@ export default function PlanDetailScreen() {
               style: 'destructive',
               onPress: async () => {
                 await deletePlan(plan.id);
-                router.replace('/(tabs)');
+                router.dismissTo('/(tabs)');
               },
             },
           ]);

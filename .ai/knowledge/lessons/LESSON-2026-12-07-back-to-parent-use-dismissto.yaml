@@ -1,0 +1,60 @@
+schema_version: kdd-knowledge/v1
+id: LESSON-2026-12-07-back-to-parent-use-dismissto
+version: 0.1.0
+title: 回上级页面用 dismissTo，不用 replace；被盖住的页面要暂停播放
+document_type: lesson
+summary: expo-router 的 router.replace 只替换当前页，用它「回到计划详情 / 首页」会把上级页面重复压栈，返回时来回倒退。Stack 下层页面不会卸载，播放器不处理失焦就会在后台继续出声。
+problem: 连续返回时计划详情和拆解页交替出现多次；拍摄页还能听到拆解页里整段原视频的声音。
+root_cause: 「去计划」「返回计划」、删除计划回首页用了 router.replace，栈里叠出多份计划详情和首页，下层拆解页一直挂载。LoopVideo 没有失焦暂停，autoPlay 的播放器在被盖住后照常播放。
+prevention: 回到栈里已有的上级页面一律用 router.dismissTo(href)；只有「当前页本身要被换掉、且目标不在栈里」时才用 replace（例如拍摄页最后一个镜头换成归档页）。所有播放器都走 LoopVideo，失焦暂停已内置，不要绕过 LoopVideo 直接用 useVideoPlayer。
+checklist:
+  - 新增「返回 / 去计划 / 回首页」这类按钮时，是否用 router.dismissTo 而不是 router.replace 或 router.push？
+  - 用 replace 时，目标页是否确定不在当前栈里？
+  - 新页面的视频是否走 LoopVideo，从而在页面被盖住时自动暂停？
+  - 是否在 src/__tests__/navStack.rtest.tsx 里补了对应路径的根栈断言？
+repos:
+  - slate
+modules:
+  - app/plan/[planId]/select-clips.tsx
+  - app/plan/[planId]/archive.tsx
+  - app/plan/[planId]/index.tsx
+  - src/components/LoopVideo.tsx
+symbols:
+  - src/components/LoopVideo.tsx#LoopVideo
+contracts: []
+tags:
+  - navigation
+  - expo-router
+  - LoopVideo
+severity: medium
+scope: single-repo
+authority: draft
+valid_from: 0.1.0
+valid_until: null
+supersedes: []
+refs:
+  - .ai/specs/BUG-2026-12-07-back-follows-history-not-hierarchy.yaml
+  - .ai/knowledge/engineering/BUG-2026-12-07-back-follows-history-not-hierarchy.yaml
+evidence:
+  - replace 写法两轮后根栈 (tabs)/plan/reference/plan/reference/plan/shoot；dismissTo 写法为 (tabs)/plan/shoot
+  - replace('/(tabs)') 得到 (tabs)/(tabs)
+content_hash: null
+spec_id: BUG-2026-12-07-back-follows-history-not-hierarchy
+provenance:
+  spec_id: BUG-2026-12-07-back-follows-history-not-hierarchy
+  repo: slate
+  branch: main
+  commit: null
+  target_branch: main
+  merged_to_target: false
+  reviewed_at: null
+  reviewed_by: null
+  confirmation_blocker: 修复还没有提交，不能确认到目标分支。
+orchestrator_ref: null
+repo_facts: []
+enforcement: none
+last_validated_at: 2026-12-07
+hit_count: 0
+last_applied_at: null
+promoted_rule: null
+superseded_by: null
