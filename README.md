@@ -102,6 +102,26 @@ cd ~/slate/android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64
 发版前先改 `app.json` 的 `expo.version`（显示版本）和 `expo.android.versionCode`（整数，每次发版必须 +1，否则装不上），
 再同步到 WSL 的 `android/app/build.gradle` 并构建。当前产物：`release/slate-<version>-arm64-release.apk`。
 
+### 一键打包（推荐）
+
+WSL 已经按上面的步骤跑通过一次后，在 Windows 仓库根目录执行：
+
+```powershell
+npm run build:apk:wsl                  # 自动 patch +1 版本、versionCode +1，构建并校验
+npm run build:apk:wsl -- -NoBump       # 不升版本，按当前版本重建
+npm run build:apk:wsl -- -Version 0.3.0
+npm run build:apk:wsl -- -VersionCode 10
+```
+
+脚本会：
+
+1. 更新 `app.json` / `package.json` / `package-lock.json` 的版本号；
+2. 同步源码到 WSL，保留 WSL 里的 `android/` 工程、阿里云 Maven 配置和 `node_modules`；
+3. 写入 `versionCode` / `versionName`，执行 `./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a`；
+4. 把 APK 复制到 `release/slate-<version>-arm64-release.apk`，用 `aapt2` 打印版本和 sha256。
+
+实现：`scripts/build-apk.ps1`（Windows 入口）、`scripts/build-apk.sh`（WSL 构建）、`scripts/bump-version.mjs`（版本号）。
+
 ### 方案 B：EAS 云构建
 
 ```powershell

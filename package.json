@@ -50,7 +50,8 @@
     "test": "vitest run",
     "test:ui": "jest",
     "test:all": "vitest run && jest --ci",
-    "build:apk": "npx eas-cli build --platform android --profile preview"
+    "build:apk": "npx eas-cli build --platform android --profile preview",
+    "build:apk:wsl": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-apk.ps1"
   },
   "jest": {
     "preset": "jest-expo",
