@@ -27,7 +27,7 @@ export default function MeScreen() {
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={[styles.content, { paddingBottom: 110 + insets.bottom }]}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + space.md, paddingBottom: 110 + insets.bottom }]}
       showsVerticalScrollIndicator={false}
     >
       <Text style={styles.title}>我的</Text>
@@ -79,7 +79,7 @@ function Row({ label, value, onPress }: { label: string; value: string; onPress:
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  content: { paddingHorizontal: space.lg, gap: space.lg, paddingTop: space.md },
+  content: { paddingHorizontal: space.lg, gap: space.lg },
   title: { fontSize: fontSize.hero, fontWeight: '700', color: colors.textPrimary },
   card: { backgroundColor: colors.surface, borderRadius: radius.panel, padding: space.lg, gap: 6 },
   cardTitle: { fontSize: fontSize.body, color: colors.textSecondary },

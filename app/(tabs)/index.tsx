@@ -1,6 +1,7 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState, SectionHeader } from '../../src/components/SectionHeader';
 import { PlanRow } from '../../src/components/PlanRow';
@@ -44,7 +45,7 @@ export default function HomeScreen() {
   return (
     <View style={styles.screen}>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: 110 + insets.bottom }]}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + space.md, paddingBottom: 110 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
@@ -73,6 +74,26 @@ export default function HomeScreen() {
             }}
             style={styles.hero}
           >
+            {hero.thumbUri ? (
+              <>
+                <Image
+                  testID="hero-cover"
+                  source={{ uri: hero.thumbUri }}
+                  style={StyleSheet.absoluteFill}
+                  resizeMode="cover"
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
+                />
+                <LinearGradient
+                  colors={['#0C0C0E00', '#0C0C0E', '#0C0C0EEB']}
+                  locations={[0, 0.75, 1]}
+                  start={{ x: 0.5, y: 0 }}
+                  end={{ x: 0.5, y: 1 }}
+                  style={styles.heroScrim}
+                  pointerEvents="none"
+                />
+              </>
+            ) : null}
             <View style={styles.heroBadge}>
               <View style={styles.liveDot} />
               <Text style={styles.heroBadgeText}>
@@ -135,7 +156,7 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  content: { paddingHorizontal: space.lg, gap: space.lg, paddingTop: space.md },
+  content: { paddingHorizontal: space.lg, gap: space.lg },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   title: { fontSize: fontSize.hero, fontWeight: '700', color: colors.textPrimary, letterSpacing: -0.4 },
   subtitle: { fontSize: fontSize.body, color: colors.textSecondary, marginTop: 4 },
@@ -157,6 +178,14 @@ const styles = StyleSheet.create({
     gap: space.sm,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  heroScrim: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 60,
+    bottom: 0,
   },
   heroBadge: {
     position: 'absolute',

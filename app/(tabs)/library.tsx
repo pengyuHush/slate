@@ -31,7 +31,7 @@ export default function LibraryScreen() {
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={[styles.content, { paddingBottom: 110 + insets.bottom }]}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + space.md, paddingBottom: 110 + insets.bottom }]}
       showsVerticalScrollIndicator={false}
     >
       <Text style={styles.title}>镜头库</Text>
@@ -77,7 +77,7 @@ export default function LibraryScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  content: { paddingHorizontal: space.lg, gap: space.lg, paddingTop: space.md },
+  content: { paddingHorizontal: space.lg, gap: space.lg },
   title: { fontSize: fontSize.hero, fontWeight: '700', color: colors.textPrimary },
   subtitle: { fontSize: fontSize.body, color: colors.textSecondary, marginTop: -8 },
   group: { gap: space.sm },

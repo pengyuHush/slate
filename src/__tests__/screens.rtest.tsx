@@ -101,6 +101,46 @@ describe('首页', () => {
     expect(view.getAllByText('厨房快手菜 · 第 3 期').length).toBeGreaterThan(0);
     expect(view.getByText(/1 个镜头 · 已完成/)).toBeTruthy();
   });
+
+  it('进行中的计划把参考封面铺到顶部卡片', async () => {
+    const db = seed();
+    db.references[0].thumbUri = 'file:///docs/cover.jpg';
+    db.shots.push({
+      id: 's2',
+      planId: 'p1',
+      index: 2,
+      name: '未拍镜头',
+      tagId: null,
+      referenceId: 'r1',
+      startMs: 20000,
+      endMs: 28000,
+      createdAt: 1,
+    });
+    setDb(db);
+    const view = await render(<HomeScreen />);
+    expect(view.getByTestId('hero-cover', { includeHiddenElements: true }).props.source).toEqual({
+      uri: 'file:///docs/cover.jpg',
+    });
+  });
+
+  it('没有封面时顶部卡片不渲染图片', async () => {
+    const db = seed();
+    db.shots.push({
+      id: 's2',
+      planId: 'p1',
+      index: 2,
+      name: '未拍镜头',
+      tagId: null,
+      referenceId: 'r1',
+      startMs: 20000,
+      endMs: 28000,
+      createdAt: 1,
+    });
+    setDb(db);
+    const view = await render(<HomeScreen />);
+    expect(view.getByLabelText(/继续拍摄/)).toBeTruthy();
+    expect(view.queryByTestId('hero-cover')).toBeNull();
+  });
 });
 
 describe('拍摄计划详情', () => {

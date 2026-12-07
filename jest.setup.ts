@@ -104,6 +104,14 @@ jest.mock('expo-file-system', () => {
   };
 });
 
+jest.mock('expo-linear-gradient', () => {
+  const React = require('react') as typeof import('react');
+  const { View } = require('react-native') as typeof import('react-native');
+  return {
+    LinearGradient: (props: { children?: React.ReactNode }) => React.createElement(View, props, props.children),
+  };
+});
+
 jest.mock('expo-sharing', () => ({
   isAvailableAsync: jest.fn(async () => true),
   shareAsync: jest.fn(async () => undefined),
