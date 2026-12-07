@@ -1,0 +1,46 @@
+spec_id: FEAT-2026-12-07-native-camera-original-footage
+version:
+  current: 0.1.1
+  target: 0.1.1
+  bump: none
+  source: package.json
+status: CLARIFIED
+questions:
+  - id: Q1
+    question: 拍完后，原片怎样交回 App？
+    reason: 决定相册权限、误选风险和拍摄页交互。
+    answer: A
+    resolution: 只用系统选择器，由用户选中刚拍的那一条。不自动收片，也不列出最近视频。
+  - id: Q2
+    question: App 怎样把用户送到系统相机？
+    reason: iOS 没有公开接口把相机成片交回调用方。
+    answer: A
+    resolution: Android 尝试拉起相机 App。iOS 只说明去系统相机拍摄。两端的正片都从相册手选交回。
+  - id: Q3
+    question: Web 本期怎么处理？
+    reason: 浏览器拿不到系统相机按参数拍摄的原文件。
+    answer: A
+    resolution: 用户确认没有网页端要求。本期验收只覆盖 iOS 和 Android。
+context: |
+  方案 A 已确认。iOS 与 Android 的拍摄正片必须来自用户在系统相机 App 中按当时参数录下的文件。
+  交回方式只有一种：拍完后，用户在系统选择器里亲手选中那一条，App 按字节复制。
+  不自动收最近一条，也不列出最近两分钟的视频。
+  Android 可以尝试打开相机 App，但不用录像 Intent 生成正片。iOS 不拉起相机，只提示用户自己去系统相机拍。
+  打开相机不等于拿到原片。两端都要再从相册手选。
+  Web 不在本期范围。
+  入库和导出继续禁止转码、改分辨率、改码率和二次压缩。zip 保持 store。
+  缩略图可另存，不能替换正片。参考镜头仍只存时间区间。
+answers:
+  - id: Q1
+    value: A
+    label: 只用系统选择器，由用户选中刚拍的那条
+    source: human
+  - id: Q2
+    value: A
+    label: Android 尝试拉起相机 App；iOS 只说明去系统相机拍
+    source: human
+  - id: Q3
+    value: A
+    label: 本期不做 Web
+    source: human
+    note: 用户说明没有要求做网页端。

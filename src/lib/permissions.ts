@@ -22,7 +22,7 @@ export const permissionCopy: Record<'camera' | 'library', { title: string; messa
   },
   library: {
     title: '需要相册权限',
-    message: '导入参考视频需要读取相册，请在系统设置里允许成片访问照片。',
+    message: '导入系统相机原片和参考视频需要读取相册，请在系统设置里允许成片访问照片。',
   },
 };
 

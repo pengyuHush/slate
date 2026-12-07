@@ -1,0 +1,859 @@
+schema_version: execution/v1
+spec_id: FEAT-2026-12-07-native-camera-original-footage
+version: 0.1.1
+iterations: []
+plan:
+  spec_id: FEAT-2026-12-07-native-camera-original-footage
+  version: 0.1.1
+  status: APPROVED
+  approval:
+    approver: human
+    approved_at: 2026-12-07T17:15:00+08:00
+    comment: 用户在计划审批中选择批准并开始编码。
+  test_policy:
+    execution_mode: recommended
+    selected_by: human
+    selected_at: 2026-12-07T17:22:00+08:00
+    categories:
+      lint: auto
+      typecheck: auto
+      unit: auto
+      build: skipped
+      integration: skipped
+      e2e: human_run
+    note: 用户要求挂起真机大小对比并继续后续 SDLC。自动项执行，真机项记为豁免。
+  estimate: 1d
+  cross_boundary: false
+  design_skipped: true
+  design_skip_reason: standard 且未显式开启 Design。方案 A 与澄清结论已足够实施。
+  affected_repos:
+    - slate
+  affected_modules:
+    - src/lib/camera.ts
+    - src/lib/video.ts
+    - src/lib/fs.ts
+    - src/store/index.ts
+    - app/plan/[planId]/shoot/[shotId].tsx
+    - src/lib/__tests__/originalImport.test.ts
+    - src/__tests__/screens.rtest.tsx
+    - modules/original-media-copy/**
+    - package.json
+  acceptance_coverage:
+    - 正片来自系统相机原文件且入库字节一致：step-3
+    - 不再用 launchCameraAsync 或 App 内录像生成正片：step-1、step-2
+    - iOS 不二次压缩，Android 请求原始格式：step-1、step-3
+    - 导出 zip 视频字节与入库文件一致：step-4
+    - 缩略图不替换正片：step-2
+    - 仓库规则约束拍摄、入库和导出：step-1
+    - 必须亲手从系统选择器选中才入库：step-2
+    - Android 可打开相机 App，iOS 只提示：step-2
+    - 本期不验收 Web：step-2 不改 Web 拍摄路径
+  risk:
+    - Android 用 ContentResolver 打开视频时，系统可能按解码能力转码。Expo 的 File.copy 不能附带 EXTRA_ACCEPT_ORIGINAL_MEDIA_FORMAT。因此 Android 原样拷贝放进本地模块 modules/original-media-copy。该模块不能在 Expo Go 里跑，Android 验收需要 development build。
+    - iOS 的 Passthrough 依赖相册权限和 iCloud 下载完成。未下载完的原片不能入库。
+    - 打开相机 App 不会把文件交回。用户取消选择时不得写入空素材。
+    - 草稿教训 LESSON-2026-12-02-local-player-heap-cap：拍摄页已有参考片播放器。本计划不新增第二路播放器。
+  out_of_scope:
+    - Web 拍摄与导出
+    - 参考视频区间、物理裁剪、ffmpeg
+    - 自动收最近视频或最近两分钟列表
+    - iOS 拉起系统相机
+    - 回改 FEAT-2026-12-01-shooting-plan-assistant
+    - 用 App 内相机补一条降级录像
+  matched_lessons:
+    - LESSON-2026-12-02-local-player-heap-cap
+  lesson_scan:
+    paths:
+      - .ai/knowledge/lessons/LESSON-2026-12-02-local-player-heap-cap.yaml
+    authority: draft
+    note: 该教训没有 effective_authority confirmed，不升成强制门禁。实施仍禁止在拍摄页再挂一路播放器。
+  requirements_ref:
+    asset_manifest: not_applicable
+    dsl_ssot: not_applicable
+    rep_design: not_applicable
+    rep_tasks: not_applicable
+    reason: 本规格没有 inputs.asset_manifest。
+  knowledge_governance:
+    orchestrator:
+      repo: slate
+      repo_root: D:\slate
+      artifact_root: D:\slate\.ai
+      target_branch: main
+      overview_path: null
+    repo_targets:
+      - repo: slate
+        role: app
+        repo_root: D:\slate
+        artifact_root: D:\slate\.ai
+        target_branch: main
+        required: true
+        knowledge_path: null
+        lesson_path: .ai/knowledge/lessons
+  implementation_steps:
+    - id: step-1
+      repo: slate
+      task: 把原片导入参数收成纯函数，并锁住仓库规则。拍摄正片不得再声明 launchCameraAsync。
+      files:
+        - src/lib/originalImport.ts
+        - src/lib/video.ts
+        - src/lib/__tests__/originalImport.test.ts
+        - src/lib/__tests__/permissions.test.ts
+        - .cursor/rules/native-camera-original-footage.mdc
+      self_test:
+        - id: test-step-1
+          command_or_steps: npx vitest run src/lib/__tests__/originalImport.test.ts
+          expected: 用例证明相册导入为 allowsEditing false 且 videoExportPreset 为 Passthrough；Android 打开相机的判断只在 android 为真；生产拍摄参数里没有 launchCameraAsync。
+          required: true
+          result: pass
+          evidence: npx vitest run src/lib/__tests__/originalImport.test.ts 于 2026-12-07 通过。
+      status: done
+    - id: step-2
+      repo: slate
+      task: 拍摄页改为「Android 可打开相机 App，iOS 只提示，两端都从相册手选原片」。取消选择不入库。不新增播放器，封面仍异步抽帧。
+      files:
+        - src/lib/camera.ts
+        - src/lib/fs.ts
+        - src/store/index.ts
+        - app/plan/[planId]/shoot/[shotId].tsx
+        - app/_layout.tsx
+        - app.json
+        - src/lib/permissions.ts
+        - src/__tests__/screens.rtest.tsx
+        - package.json
+        - package-lock.json
+      self_test:
+        - id: test-step-2
+          command_or_steps: npm run test:ui -- src/__tests__/screens.rtest.tsx
+          expected: 拍摄页不再出现「拍摄 · 打开原相机」。iOS 文案是去系统相机拍摄后导入，Android 文案包含打开相机。页面仍只有原有的参考片播放器。
+          required: true
+          result: pass
+          evidence: npm run test:ui -- src/__tests__/screens.rtest.tsx 20 通过。Android 文案由 originalImport 单测锁定。
+      status: done
+    - id: step-3
+      repo: slate
+      task: 入库改为字节复制。iOS 复制 Passthrough 返回的文件。Android 用本地模块按 EXTRA_ACCEPT_ORIGINAL_MEDIA_FORMAT 读取 content URI，再写入镜头目录。拷贝失败时不写半截文件，不记一条空素材。
+      files:
+        - src/lib/fs.ts
+        - src/lib/video.ts
+        - src/store/index.ts
+        - modules/original-media-copy/index.ts
+        - modules/original-media-copy/expo-module.config.json
+        - modules/original-media-copy/android/src/main/java/expo/modules/originalmediacopy/OriginalMediaCopyModule.kt
+        - modules/original-media-copy/android/build.gradle
+        - modules/original-media-copy/android/src/main/AndroidManifest.xml
+        - modules/original-media-copy/package.json
+      self_test:
+        - id: test-step-3
+          command_or_steps: npx vitest run src/lib/__tests__/originalImport.test.ts src/lib/__tests__/zip.test.ts
+          expected: 导入目标文件名保持原扩展名。失败路径不调用入库。zip 用例仍证明视频按 store 写入。
+          required: true
+        - id: test-step-3-device
+          command_or_steps: 真机各拍一条系统相机原片再导入。Android 使用 development build。对比相册原文件与镜头目录文件的大小；导出 zip 解压后的视频大小与镜头目录文件一致。
+          expected: 三份视频大小一致。Android 构建包含 original-media-copy，Expo Go 不作为 Android 原片验收环境。
+          required: true
+          execution: human_run
+          result: pending
+      status: pending
+    - id: step-4
+      repo: slate
+      task: 不改 zip 算法。确认导出仍引用入库后的原文件，而不是另一份转码结果。
+      files:
+        - src/lib/export.ts
+        - src/lib/zip.ts
+        - src/domain/exportTree.ts
+      self_test:
+        - id: test-step-4
+          command_or_steps: npx vitest run src/lib/__tests__/zip.test.ts src/domain/__tests__/exportTree.test.ts
+          expected: 导出条目的 uri 指向素材原文件，zip 写入不使用 deflate。
+          required: true
+      status: pending
+  self_test_plan:
+    - id: test-step-1
+      step: step-1
+      command_or_steps: npx vitest run src/lib/__tests__/originalImport.test.ts
+      expected: 导入参数为 Passthrough，且拍摄路径不再使用 launchCameraAsync。
+      required: true
+    - id: test-step-2
+      step: step-2
+      command_or_steps: npm run test:ui -- src/__tests__/screens.rtest.tsx
+      expected: 拍摄页文案改为系统相机拍摄后手选导入，且不新增播放器。
+      required: true
+    - id: test-step-3
+      step: step-3
+      command_or_steps: npx vitest run src/lib/__tests__/originalImport.test.ts src/lib/__tests__/zip.test.ts
+      expected: 原扩展名得以保留，失败不入库，zip 仍为 store。
+      required: true
+    - id: test-step-3-device
+      step: step-3
+      command_or_steps: iOS 与 Android 真机导入系统相机原片，并对比入库文件和导出解压文件的大小。
+      expected: 大小一致。Android 使用 development build。
+      required: true
+      execution: human_run
+    - id: test-step-4
+      step: step-4
+      command_or_steps: npx vitest run src/lib/__tests__/zip.test.ts src/domain/__tests__/exportTree.test.ts
+      expected: 导出不转码、不 deflate。
+      required: true
+self_test:
+  result: pass_with_waiver
+  evidence_level: mixed
+  manual_override: true
+  risk_acceptor: human
+  waived_items:
+    - id: test-step-3-device
+      reason: 用户于 2026-12-07 要求先挂起真机大小对比，继续后续 SDLC。
+      residual_risk: 尚未在 iPhone 和 Android 真机上核对相册原文件、镜头目录文件和导出解压文件的大小。Android 原样拷贝模块也未在 development build 上验证，系统仍可能转码。
+  checks:
+    - id: lint
+      kind: lint
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npm run lint（expo lint）退出码 0，2026-12-07 17:23。
+    - id: typecheck
+      kind: typecheck
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npx tsc --noEmit 退出码 0，2026-12-07 17:23。
+    - id: unit
+      kind: unit
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npx vitest run 指定的 5 个测试文件，37 通过；npm run test:ui -- src/__tests__/screens.rtest.tsx，20 通过。
+    - id: test-step-3-device
+      kind: e2e
+      required: true
+      execution: human_run
+      side_effect: none
+      result: skipped
+      skip_reason: 用户要求先挂起真机大小对比，继续后续 SDLC。
+      evidence: 未在真机执行。
+    - id: build
+      kind: build
+      required: false
+      execution: auto
+      side_effect: external
+      result: skipped
+      skip_reason: build:apk 会触发外部构建，本期不执行。
+    - id: git-scope
+      kind: git
+      required: false
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: 业务改动落在拍摄、导入、权限文案、Android 原样拷贝模块和对应测试内。未改全局 CSS。change_safety 未启用。
+  global_css_impact_check: not_applicable
+  ux_scripts: none
+  allow_review: true
+review:
+  result: pass
+  reviewed_at: 2026-12-07T17:40:00+08:00
+  acceptance_results:
+    - id: byte-identical
+      result: waived
+      evidence: 代码按 content 地址走原格式拷贝，其余走字节复制。真机大小对比已由用户挂起。
+    - id: no-in-app-capture
+      result: pass
+      evidence: camera.ts 已删除 launchCameraAsync。originalImport.test.ts 扫描拍摄页、布局和相机模块。
+    - id: no-recompress
+      result: pass
+      evidence: iOS 显式 VideoExportPreset.Passthrough。Android 模块设置 EXTRA_ACCEPT_ORIGINAL_MEDIA_FORMAT，并在 API 30+ 尝试 setRequireOriginal。
+    - id: zip-store
+      result: pass
+      evidence: 未改 export.ts、zip.ts、exportTree.ts。既有 zip 与 exportTree 测试通过。
+    - id: thumb-separate
+      result: pass
+      evidence: store 仍把 thumbUri 单独补齐，不替换正片 uri。
+    - id: cursor-rule
+      result: pass
+      evidence: .cursor/rules/native-camera-original-footage.mdc 已新增。
+    - id: manual-pick
+      result: pass
+      evidence: 拍摄页只在 pickVideoFromLibrary 返回后入库。布局里的 pending 回收已删除。
+    - id: platform-entry
+      result: pass
+      evidence: Android 使用 VIDEO_CAMERA。iOS openSystemCamera 返回 instructions-only，测试断言未调用 startActivityAsync。
+    - id: no-web
+      result: pass
+      evidence: 未新增 Web 验收或 Web 拍摄实现。
+  core_checks:
+    - id: scope
+      result: pass
+      evidence: git diff 11 个已跟踪文件，另有未跟踪的原片导入模块、规则和流程文件。未改导出算法和参考片区间模型。
+    - id: logic
+      result: pass
+      evidence: 取消选择返回 null，不入库。拷贝失败会删除目标文件。Android 模块先写 .partial 再改名，异常时删除半截文件。
+    - id: errors
+      result: pass
+      evidence: 打开相机失败和导入失败都有 Alert。权限错误走 handlePermissionError。
+    - id: contract
+      result: pass
+      evidence: addMaterial 与 Material 字段未改。storeCapture 仍返回 uri、sizeBytes、durationMs。
+    - id: security
+      result: pass
+      evidence: 只改了相册和相机用途文案，没有新增日志或敏感数据输出。
+    - id: performance
+      result: pass
+      evidence: 未发现明显性能问题。拷贝是用户点击后的单次文件复制，没有新增播放器或热路径循环。
+    - id: tests
+      result: pass
+      evidence: vitest 37 通过，拍摄页 jest 20 通过。真机字节对比豁免。
+    - id: noise
+      result: pass
+      evidence: diff 中没有 console.log、debugger 或 ???。
+    - id: encoding
+      result: pass
+      evidence: 中文文案在 diff 中可读，没有乱码。
+    - id: global-css
+      result: not_applicable
+      evidence: 未改全局 CSS、reset、theme token 或公共组件样式。
+    - id: lessons
+      result: pass
+      evidence: 没有 effective_authority confirmed 的 Lesson。拍摄页仍是两路 LoopVideo，没有把 maxBufferBytes 设为 0。
+  quality_skill_results:
+    - id: typescript-vue-quality
+      result: not_configured
+      evidence: quality profile 写成字符串且没有 adapter registry。lint 与 tsc 已在自测中通过。
+  blockers: []
+  residual_risks:
+    - id: test-step-3-device
+      source: self-test-waiver
+      risk: 相册原文件、镜头目录文件和导出解压文件的大小尚未在真机核对。Android 原样拷贝模块未在 development build 上验证。
+    - id: TRACE-001
+      source: trace-review
+      decision: accept_risk
+      risk: 计划详情页导入参考视频与拍摄原片共用相册选择，并显式使用 Passthrough。
+    - id: TRACE-002
+      source: trace-review
+      decision: accept_risk
+      risk: 参考视频导入仍走 copyInto，Android 上可能被系统转码。复制失败会删除目标文件。
+  architecture_consistency:
+    result: PASS
+    evidence: 架构一致性模式为 default，未启用 strict 基线。拍摄入库仍经 storeCapture，导出链路未改。
+    divergences: []
+quality:
+  code:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-07-native-camera-original-footage
+      stage: code
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - .ai/clarification/FEAT-2026-12-07-native-camera-original-footage.context.yaml
+        - .ai/notes/FEAT-2026-12-07-native-camera-original-footage.note.md
+        - .ai/plans/FEAT-2026-12-07-native-camera-original-footage.execution.yaml
+        - .ai/specs/FEAT-2026-12-07-native-camera-original-footage.yaml
+        - .ai/state/FEAT-2026-12-07-native-camera-original-footage.state.json
+        - .cursor/rules/native-camera-original-footage.mdc
+        - app.json
+        - app/_layout.tsx
+        - app/plan/[planId]/shoot/[shotId].tsx
+        - modules/original-media-copy/android/build.gradle
+        - modules/original-media-copy/android/src/main/AndroidManifest.xml
+        - modules/original-media-copy/android/src/main/java/expo/modules/originalmediacopy/OriginalMediaCopyModule.kt
+        - modules/original-media-copy/expo-module.config.json
+        - modules/original-media-copy/index.ts
+        - modules/original-media-copy/package.json
+        - package-lock.json
+        - package.json
+        - src/__tests__/screens.rtest.tsx
+        - src/lib/__tests__/originalImport.test.ts
+        - src/lib/__tests__/permissions.test.ts
+        - src/lib/camera.ts
+        - src/lib/fs.ts
+        - src/lib/originalImport.ts
+        - src/lib/permissions.ts
+        - src/lib/video.ts
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - .ai/clarification/FEAT-2026-12-07-native-camera-original-footage.context.yaml
+            - .ai/notes/FEAT-2026-12-07-native-camera-original-footage.note.md
+            - .ai/plans/FEAT-2026-12-07-native-camera-original-footage.execution.yaml
+            - .ai/specs/FEAT-2026-12-07-native-camera-original-footage.yaml
+            - .ai/state/FEAT-2026-12-07-native-camera-original-footage.state.json
+            - .cursor/rules/native-camera-original-footage.mdc
+            - app.json
+            - app/_layout.tsx
+            - app/plan/[planId]/shoot/[shotId].tsx
+            - modules/original-media-copy/android/build.gradle
+            - modules/original-media-copy/android/src/main/AndroidManifest.xml
+            - modules/original-media-copy/android/src/main/java/expo/modules/originalmediacopy/OriginalMediaCopyModule.kt
+            - modules/original-media-copy/expo-module.config.json
+            - modules/original-media-copy/index.ts
+            - modules/original-media-copy/package.json
+            - package-lock.json
+            - package.json
+            - src/__tests__/screens.rtest.tsx
+            - src/lib/__tests__/originalImport.test.ts
+            - src/lib/__tests__/permissions.test.ts
+            - src/lib/camera.ts
+            - src/lib/fs.ts
+            - src/lib/originalImport.ts
+            - src/lib/permissions.ts
+            - src/lib/video.ts
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-07-native-camera-original-footage
+      stage: code
+      adapter_results:
+        - result: not_configured
+          adapter_api: quality-adapter/v1
+          reason: quality profile 将 typescript-vue-quality 写成字符串，且仓库没有 adapter registry，门禁记为未配置。代码阶段已另行执行 lint 与 tsc。
+  self_test:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-07-native-camera-original-footage
+      stage: self_test
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - .ai/clarification/FEAT-2026-12-07-native-camera-original-footage.context.yaml
+        - .ai/notes/FEAT-2026-12-07-native-camera-original-footage.note.md
+        - .ai/plans/FEAT-2026-12-07-native-camera-original-footage.execution.yaml
+        - .ai/specs/FEAT-2026-12-07-native-camera-original-footage.yaml
+        - .ai/state/FEAT-2026-12-07-native-camera-original-footage.state.json
+        - .cursor/rules/native-camera-original-footage.mdc
+        - app.json
+        - app/_layout.tsx
+        - app/plan/[planId]/shoot/[shotId].tsx
+        - modules/original-media-copy/android/build.gradle
+        - modules/original-media-copy/android/src/main/AndroidManifest.xml
+        - modules/original-media-copy/android/src/main/java/expo/modules/originalmediacopy/OriginalMediaCopyModule.kt
+        - modules/original-media-copy/expo-module.config.json
+        - modules/original-media-copy/index.ts
+        - modules/original-media-copy/package.json
+        - package-lock.json
+        - package.json
+        - src/__tests__/screens.rtest.tsx
+        - src/lib/__tests__/originalImport.test.ts
+        - src/lib/__tests__/permissions.test.ts
+        - src/lib/camera.ts
+        - src/lib/fs.ts
+        - src/lib/originalImport.ts
+        - src/lib/permissions.ts
+        - src/lib/video.ts
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - .ai/clarification/FEAT-2026-12-07-native-camera-original-footage.context.yaml
+            - .ai/notes/FEAT-2026-12-07-native-camera-original-footage.note.md
+            - .ai/plans/FEAT-2026-12-07-native-camera-original-footage.execution.yaml
+            - .ai/specs/FEAT-2026-12-07-native-camera-original-footage.yaml
+            - .ai/state/FEAT-2026-12-07-native-camera-original-footage.state.json
+            - .cursor/rules/native-camera-original-footage.mdc
+            - app.json
+            - app/_layout.tsx
+            - app/plan/[planId]/shoot/[shotId].tsx
+            - modules/original-media-copy/android/build.gradle
+            - modules/original-media-copy/android/src/main/AndroidManifest.xml
+            - modules/original-media-copy/android/src/main/java/expo/modules/originalmediacopy/OriginalMediaCopyModule.kt
+            - modules/original-media-copy/expo-module.config.json
+            - modules/original-media-copy/index.ts
+            - modules/original-media-copy/package.json
+            - package-lock.json
+            - package.json
+            - src/__tests__/screens.rtest.tsx
+            - src/lib/__tests__/originalImport.test.ts
+            - src/lib/__tests__/permissions.test.ts
+            - src/lib/camera.ts
+            - src/lib/fs.ts
+            - src/lib/originalImport.ts
+            - src/lib/permissions.ts
+            - src/lib/video.ts
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-07-native-camera-original-footage
+      stage: self_test
+      adapter_results:
+        - result: not_configured
+          adapter_api: quality-adapter/v1
+          reason: 同上，专项 adapter 未注册。自测命令已按计划执行并记录在 self_test.checks。
+  review:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-07-native-camera-original-footage
+      stage: review
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - .ai/clarification/FEAT-2026-12-07-native-camera-original-footage.context.yaml
+        - .ai/notes/FEAT-2026-12-07-native-camera-original-footage.note.md
+        - .ai/plans/FEAT-2026-12-07-native-camera-original-footage.execution.yaml
+        - .ai/specs/FEAT-2026-12-07-native-camera-original-footage.yaml
+        - .ai/state/FEAT-2026-12-07-native-camera-original-footage.state.json
+        - .cursor/rules/native-camera-original-footage.mdc
+        - app.json
+        - app/_layout.tsx
+        - app/plan/[planId]/shoot/[shotId].tsx
+        - modules/original-media-copy/android/build.gradle
+        - modules/original-media-copy/android/src/main/AndroidManifest.xml
+        - modules/original-media-copy/android/src/main/java/expo/modules/originalmediacopy/OriginalMediaCopyModule.kt
+        - modules/original-media-copy/expo-module.config.json
+        - modules/original-media-copy/index.ts
+        - modules/original-media-copy/package.json
+        - package-lock.json
+        - package.json
+        - src/__tests__/screens.rtest.tsx
+        - src/lib/__tests__/originalImport.test.ts
+        - src/lib/__tests__/permissions.test.ts
+        - src/lib/camera.ts
+        - src/lib/fs.ts
+        - src/lib/originalImport.ts
+        - src/lib/permissions.ts
+        - src/lib/video.ts
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - .ai/clarification/FEAT-2026-12-07-native-camera-original-footage.context.yaml
+            - .ai/notes/FEAT-2026-12-07-native-camera-original-footage.note.md
+            - .ai/plans/FEAT-2026-12-07-native-camera-original-footage.execution.yaml
+            - .ai/specs/FEAT-2026-12-07-native-camera-original-footage.yaml
+            - .ai/state/FEAT-2026-12-07-native-camera-original-footage.state.json
+            - .cursor/rules/native-camera-original-footage.mdc
+            - app.json
+            - app/_layout.tsx
+            - app/plan/[planId]/shoot/[shotId].tsx
+            - modules/original-media-copy/android/build.gradle
+            - modules/original-media-copy/android/src/main/AndroidManifest.xml
+            - modules/original-media-copy/android/src/main/java/expo/modules/originalmediacopy/OriginalMediaCopyModule.kt
+            - modules/original-media-copy/expo-module.config.json
+            - modules/original-media-copy/index.ts
+            - modules/original-media-copy/package.json
+            - package-lock.json
+            - package.json
+            - src/__tests__/screens.rtest.tsx
+            - src/lib/__tests__/originalImport.test.ts
+            - src/lib/__tests__/permissions.test.ts
+            - src/lib/camera.ts
+            - src/lib/fs.ts
+            - src/lib/originalImport.ts
+            - src/lib/permissions.ts
+            - src/lib/video.ts
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-07-native-camera-original-footage
+      stage: review
+      adapter_results:
+        - result: not_configured
+          adapter_api: quality-adapter/v1
+          reason: quality profile 将 typescript-vue-quality 写成字符串，且仓库没有 adapter registry。Review 已按通用清单核对 diff。
+change_safety:
+  self_test:
+    schema_version: change-safety-result/v1
+    spec_id: FEAT-2026-12-07-native-camera-original-footage
+    stage: self_test
+    result: not_configured
+    changed_files:
+      - .ai/clarification/FEAT-2026-12-07-native-camera-original-footage.context.yaml
+      - .ai/notes/FEAT-2026-12-07-native-camera-original-footage.note.md
+      - .ai/plans/FEAT-2026-12-07-native-camera-original-footage.execution.yaml
+      - .ai/specs/FEAT-2026-12-07-native-camera-original-footage.yaml
+      - .ai/state/FEAT-2026-12-07-native-camera-original-footage.state.json
+      - .cursor/rules/native-camera-original-footage.mdc
+      - app.json
+      - app/_layout.tsx
+      - app/plan/[planId]/shoot/[shotId].tsx
+      - modules/original-media-copy/android/build.gradle
+      - modules/original-media-copy/android/src/main/AndroidManifest.xml
+      - modules/original-media-copy/android/src/main/java/expo/modules/originalmediacopy/OriginalMediaCopyModule.kt
+      - modules/original-media-copy/expo-module.config.json
+      - modules/original-media-copy/index.ts
+      - modules/original-media-copy/package.json
+      - package-lock.json
+      - package.json
+      - src/__tests__/screens.rtest.tsx
+      - src/lib/__tests__/originalImport.test.ts
+      - src/lib/__tests__/permissions.test.ts
+      - src/lib/camera.ts
+      - src/lib/fs.ts
+      - src/lib/originalImport.ts
+      - src/lib/permissions.ts
+      - src/lib/video.ts
+    approved_files: []
+    unplanned_files: []
+    protected_files: []
+    unapproved_protected_files: []
+    blockers: []
+    evidence:
+      - quality_profile.change_safety.enabled is not true
+  review:
+    schema_version: change-safety-result/v1
+    spec_id: FEAT-2026-12-07-native-camera-original-footage
+    stage: review
+    result: not_configured
+    changed_files:
+      - .ai/clarification/FEAT-2026-12-07-native-camera-original-footage.context.yaml
+      - .ai/notes/FEAT-2026-12-07-native-camera-original-footage.note.md
+      - .ai/plans/FEAT-2026-12-07-native-camera-original-footage.execution.yaml
+      - .ai/specs/FEAT-2026-12-07-native-camera-original-footage.yaml
+      - .ai/state/FEAT-2026-12-07-native-camera-original-footage.state.json
+      - .cursor/rules/native-camera-original-footage.mdc
+      - app.json
+      - app/_layout.tsx
+      - app/plan/[planId]/shoot/[shotId].tsx
+      - modules/original-media-copy/android/build.gradle
+      - modules/original-media-copy/android/src/main/AndroidManifest.xml
+      - modules/original-media-copy/android/src/main/java/expo/modules/originalmediacopy/OriginalMediaCopyModule.kt
+      - modules/original-media-copy/expo-module.config.json
+      - modules/original-media-copy/index.ts
+      - modules/original-media-copy/package.json
+      - package-lock.json
+      - package.json
+      - src/__tests__/screens.rtest.tsx
+      - src/lib/__tests__/originalImport.test.ts
+      - src/lib/__tests__/permissions.test.ts
+      - src/lib/camera.ts
+      - src/lib/fs.ts
+      - src/lib/originalImport.ts
+      - src/lib/permissions.ts
+      - src/lib/video.ts
+    approved_files: []
+    unplanned_files: []
+    protected_files: []
+    unapproved_protected_files: []
+    blockers: []
+    evidence:
+      - quality_profile.change_safety.enabled is not true
+trace_review:
+  selection: selected
+  manifest:
+    schema_version: impact-trace-manifest/v1
+    spec_id: FEAT-2026-12-07-native-camera-original-footage
+    api: impact-trace/v1
+    changed_files:
+      - .ai/clarification/FEAT-2026-12-07-native-camera-original-footage.context.yaml
+      - .ai/notes/FEAT-2026-12-07-native-camera-original-footage.note.md
+      - .ai/plans/FEAT-2026-12-07-native-camera-original-footage.execution.yaml
+      - .ai/specs/FEAT-2026-12-07-native-camera-original-footage.yaml
+      - .ai/state/FEAT-2026-12-07-native-camera-original-footage.state.json
+      - .cursor/rules/native-camera-original-footage.mdc
+      - app.json
+      - app/_layout.tsx
+      - app/plan/[planId]/shoot/[shotId].tsx
+      - modules/original-media-copy/android/build.gradle
+      - modules/original-media-copy/android/src/main/AndroidManifest.xml
+      - modules/original-media-copy/android/src/main/java/expo/modules/originalmediacopy/OriginalMediaCopyModule.kt
+      - modules/original-media-copy/expo-module.config.json
+      - modules/original-media-copy/index.ts
+      - modules/original-media-copy/package.json
+      - package-lock.json
+      - package.json
+      - src/__tests__/screens.rtest.tsx
+      - src/lib/__tests__/originalImport.test.ts
+      - src/lib/__tests__/permissions.test.ts
+      - src/lib/camera.ts
+      - src/lib/fs.ts
+      - src/lib/originalImport.ts
+      - src/lib/permissions.ts
+      - src/lib/video.ts
+    detected_languages:
+      - typescript
+      - kotlin
+    risk_level: high
+    risk_triggers:
+      - id: configuration
+        severity: high
+        files:
+          - modules/original-media-copy/expo-module.config.json
+      - id: dependency
+        severity: high
+        files:
+          - modules/original-media-copy/android/build.gradle
+          - modules/original-media-copy/package.json
+          - package-lock.json
+          - package.json
+      - id: shared-state
+        severity: medium
+        files:
+          - .ai/state/FEAT-2026-12-07-native-camera-original-footage.state.json
+    required_analysis:
+      - changed-symbols
+      - callers-and-importers
+      - public-contracts
+      - affected-tests
+  result:
+    schema_version: impact-trace-result/v1
+    api: impact-trace/v1
+    spec_id: FEAT-2026-12-07-native-camera-original-footage
+    result: findings
+    analyzed_files:
+      - src/lib/video.ts
+      - src/lib/camera.ts
+      - src/lib/fs.ts
+      - src/store/index.ts
+      - app/plan/[planId]/index.tsx
+      - app/plan/[planId]/shoot/[shotId].tsx
+    changed_symbols:
+      - pickVideoFromLibrary
+      - copyInto
+      - storeCapture
+      - openSystemCamera
+    affected_modules:
+      - app/plan/[planId]/index.tsx
+      - src/store/index.ts
+      - src/lib/video.ts
+    findings:
+      - id: TRACE-001
+        severity: low
+        changed_symbol: pickVideoFromLibrary
+        affected_module: app/plan/[planId]/index.tsx
+        impact_path:
+          - pickVideoFromLibrary
+          - PlanDetailScreen.onImport
+        evidence:
+          type: direct-call
+          locations:
+            - app/plan/[planId]/index.tsx:48
+            - src/lib/video.ts:61
+        risk: 计划详情页导入参考视频和拍摄页导入原片共用同一个相册选择。本次把 videoExportPreset 显式写成 Passthrough。未编辑时 SDK 默认已是 Passthrough，参考片导入结果应与改前一致。若某台系统把显式枚举和省略字段处理成不同导出，参考片文件可能被重新导出。
+        confidence: medium
+        suggested_test: 打开一个已有计划，在计划详情页导入一段参考视频，确认仍能命名、出现在列表里，并且时长不为空、可以播放。
+      - id: TRACE-002
+        severity: low
+        changed_symbol: copyInto
+        affected_module: src/lib/video.ts
+        impact_path:
+          - copyInto
+          - importReferenceFile
+        evidence:
+          type: direct-call
+          locations:
+            - src/lib/video.ts:95
+            - src/lib/fs.ts:100
+        risk: 参考视频导入仍调用 copyInto，不走 Android 原格式拷贝。copyInto 在复制失败时会删掉目标文件。Android 上参考片仍可能被系统转码，和拍摄原片不是同一条拷贝路径。复制中途失败时，同名参考文件会被清掉。
+        confidence: high
+        suggested_test: 在计划详情页导入一段参考视频后，再导入同名失败场景时确认列表不留下空文件；成功导入后确认参考片仍可播放。
+    suggested_regressions:
+      - 计划详情页导入参考视频，确认命名、时长和播放仍可用。
+      - 拍摄页取消相册选择，确认不产生空素材。
+    residual_risks:
+      - 真机上相册原文件、镜头目录文件和导出解压文件的大小对比已挂起，尚未核对。
+      - Android 原样拷贝模块未在 development build 上验证。Expo Go 无法加载该模块，导入 content 地址会失败并提示导入失败，不会写入半条素材。
+  decision:
+    action: accept_risk
+    decided_by: human
+    decided_at: 2026-12-07T09:26:29.125Z
+    reason: 用户接受两条低风险：参考视频导入与拍摄原片共用相册选择，且参考片仍走 copyInto。范围保持拍摄原片，不改参考片拷贝。
+decisions:
+  knowledge:
+    schema_version: document-decision/v1
+    spec_id: FEAT-2026-12-07-native-camera-original-footage
+    document_type: engineering
+    action: create
+    reason: 价值评分 11，业务影响 2。用户选择新建工程知识。
+    target: .ai/knowledge/engineering/FEAT-2026-12-07-native-camera-original-footage.yaml
+    sources: []
+    evidence:
+      - .ai/plans/FEAT-2026-12-07-native-camera-original-footage.execution.yaml#review
+      - src/lib/camera.ts#openSystemCamera
+    decided_by: human
+    decided_at: 2026-12-07T09:32:00.000Z
+    override_reason: null
+  lesson:
+    schema_version: document-decision/v1
+    spec_id: FEAT-2026-12-07-native-camera-original-footage
+    document_type: lesson
+    action: create
+    reason: 根因明确，checklist 可执行，价值评分 11。已有 Lesson 不覆盖原片来源。用户选择新建。
+    target: .ai/knowledge/lessons/LESSON-2026-12-07-system-camera-original-footage.yaml
+    sources: []
+    evidence:
+      - src/lib/__tests__/originalImport.test.ts
+      - .cursor/rules/native-camera-original-footage.mdc
+    decided_by: human
+    decided_at: 2026-12-07T09:36:00.000Z
+    override_reason: null
+  lesson_eligibility:
+    eligible: true
+    reason: 根因是录像接口不沿用系统相机参数。checklist 已有四条可执行检查。
+  document:
+    schema_version: document-decision/v1
+    spec_id: FEAT-2026-12-07-native-camera-original-footage
+    document_type: feature
+    action: update
+    reason: 功能说明和项目总览仍把拍摄写成 launchCameraAsync。已改成系统相机实拍后手选原片。父规格和设计稿保持原记录，不回改。
+    target: .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+    sources:
+      - .ai/knowledge/overall-content/project-overview.md
+      - .ai/notes/self-test-manual.md
+    evidence:
+      - src/lib/camera.ts#openSystemCamera
+      - .cursor/rules/native-camera-original-footage.mdc
+    decided_by: session-20261207-native-camera
+    decided_at: 2026-12-07T09:40:00.000Z
+    override_reason: null
+closure:
+  mode: apply
+  delete: []
+  archive: []
+  excluded_from_commit:
+    - .ai/state/sessions/
+    - .ai/state/leases/
+    - .ai/state/locks/
+    - .ai/state/_active.json
+  status: CLOSURE_READY
+commit_finalize:
+  message: "feat(slate): 拍摄正片改为系统相机实拍后按字节导入"
+  diff_fingerprint: sha256:f13a66f0ad3d464de1908aedad032b5bf73932c65b34dbc7b6c490bd9910ff14
+  included_paths:
+    - .ai/clarification/FEAT-2026-12-07-native-camera-original-footage.context.yaml
+    - .ai/knowledge/engineering/FEAT-2026-12-07-native-camera-original-footage.yaml
+    - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+    - .ai/knowledge/lessons/LESSON-2026-12-07-system-camera-original-footage.yaml
+    - .ai/knowledge/overall-content/project-overview.md
+    - .ai/notes/FEAT-2026-12-07-native-camera-original-footage.note.md
+    - .ai/notes/self-test-manual.md
+    - .ai/plans/FEAT-2026-12-07-native-camera-original-footage.execution.yaml
+    - .ai/specs/FEAT-2026-12-07-native-camera-original-footage.yaml
+    - .ai/state/FEAT-2026-12-07-native-camera-original-footage.state.json
+    - .cursor/rules/native-camera-original-footage.mdc
+    - app.json
+    - app/_layout.tsx
+    - app/plan/[planId]/shoot/[shotId].tsx
+    - modules/original-media-copy/android/build.gradle
+    - modules/original-media-copy/android/src/main/AndroidManifest.xml
+    - modules/original-media-copy/android/src/main/java/expo/modules/originalmediacopy/OriginalMediaCopyModule.kt
+    - modules/original-media-copy/expo-module.config.json
+    - modules/original-media-copy/index.ts
+    - modules/original-media-copy/package.json
+    - package-lock.json
+    - package.json
+    - src/__tests__/screens.rtest.tsx
+    - src/lib/__tests__/originalImport.test.ts
+    - src/lib/__tests__/permissions.test.ts
+    - src/lib/camera.ts
+    - src/lib/fs.ts
+    - src/lib/originalImport.ts
+    - src/lib/permissions.ts
+    - src/lib/video.ts
+  excluded_paths:
+    - .ai/state/_active.json
+    - .ai/state/sessions/
+    - .ai/state/leases/
+    - .ai/state/locks/
+  status: valid

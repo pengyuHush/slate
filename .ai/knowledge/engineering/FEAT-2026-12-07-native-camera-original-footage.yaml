@@ -1,0 +1,102 @@
+schema_version: kdd-knowledge/v1
+id: FEAT-2026-12-07-native-camera-original-footage
+spec_id: FEAT-2026-12-07-native-camera-original-footage
+version: 0.1.1
+title: 拍摄正片改为系统相机实拍后再按字节导入
+document_type: engineering
+summary: 拍摄不再调用 launchCameraAsync。用户用系统相机按自己的参数拍完，再从相册手选原片。iOS 用 Passthrough，Android content 地址走原格式拷贝。导出仍是 store，不重新编码。
+what_happened: |
+  原来拍摄页调用 launchCameraAsync，并用 UIImagePicker 的 High 当场编码。
+  这条文件不是用户在系统相机 App 里按自己的帧率、分辨率和 HDR 参数录下的原文件。
+  现在拍摄页只做两件事：Android 用 android.media.action.VIDEO_CAMERA 打开相机 App，iOS 只提示去系统相机拍。两端都不接收录像返回值。
+  正片只在用户从相册选择器亲手选中后入库。选择器显式使用 VideoExportPreset.Passthrough。取消选择不创建素材。
+  Android 的 content 地址由本地模块 original-media-copy 打开。API 30 及以上尝试 MediaStore.setRequireOriginal，并带上 EXTRA_ACCEPT_ORIGINAL_MEDIA_FORMAT。文件先写入 .partial，成功后再改名；失败时删除半截文件。
+  非 content 地址仍用 File.copy。导出 zip 没有改，继续 ZipPassThrough 和 level 0。缩略图仍单独补，不替换正片。
+  参考视频导入仍走 copyInto，没有改成 Android 原格式拷贝。这条和共用相册选择的影响已由人工接受。
+  真机上相册原文件、镜头目录文件和导出解压文件的大小对比被挂起，尚未核对。Expo Go 不能加载这个 Android 模块，验收需要 development build。
+modules:
+  - src/lib/camera.ts
+  - src/lib/originalImport.ts
+  - src/lib/fs.ts
+  - src/lib/video.ts
+  - modules/original-media-copy
+  - app/plan/[planId]/shoot/[shotId].tsx
+repos:
+  - slate
+symbols:
+  - src/lib/camera.ts#openSystemCamera
+  - src/lib/camera.ts#storeCapture
+  - src/lib/originalImport.ts#libraryOriginalOptions
+  - src/lib/fs.ts#copyAndroidOriginal
+  - modules/original-media-copy/index.ts#copyAndroidOriginalFile
+contracts:
+  - 正片只来自系统相机实拍后的手选文件，入库为字节复制。iOS 使用 Passthrough。Android content 地址请求原始格式。
+tags:
+  - capture
+  - original-footage
+  - export
+authority: draft
+valid_from: 0.1.1
+valid_until: null
+supersedes: []
+refs:
+  - .ai/specs/FEAT-2026-12-07-native-camera-original-footage.yaml
+  - .ai/notes/FEAT-2026-12-07-native-camera-original-footage.note.md
+  - .ai/plans/FEAT-2026-12-07-native-camera-original-footage.execution.yaml
+  - .cursor/rules/native-camera-original-footage.mdc
+evidence:
+  - npx vitest run 指定 5 个测试文件，37 通过
+  - npm run test:ui -- src/__tests__/screens.rtest.tsx，20 通过
+  - npx tsc --noEmit 与 npm run lint 退出码 0
+  - Review result pass。真机大小对比为 pass_with_waiver
+content_hash: sha256:eee455fef5ea0269461e5fa2243c1c985fc1a2fe3c03f3b02eef276d69fce823
+scope: single-repo
+provenance:
+  spec_id: FEAT-2026-12-07-native-camera-original-footage
+  repo: slate
+  branch: main
+  commit: null
+  target_branch: main
+  merged_to_target: false
+  reviewed_at: 2026-12-07T09:27:35.661Z
+  reviewed_by: ai
+  confirmation_blocker: 业务代码和这份知识都还没有提交，不能确认到 main。
+value_assessment:
+  schema_version: knowledge-value/v2
+  difficulty: standard
+  dimensions:
+    business_impact:
+      score: 2
+      evidence: 拍摄入库是主流程。正片是否等于系统相机原文件，直接决定导出内容。
+    reuse_scope:
+      score: 2
+      evidence: 拍摄页、入库、相册选择和 Android 拷贝模块都受这条链路约束，同仓后续拍摄改动会复用。
+    technical_novelty:
+      score: 2
+      evidence: 系统录像接口不能带回相机 App 的拍摄参数。Android 需要单独请求原始格式，File.copy 不够。
+    recurrence_risk:
+      score: 1
+      evidence: 以后若恢复一键拍摄，容易再接回 launchCameraAsync 或 ACTION_VIDEO_CAPTURE。
+    contract_scope:
+      score: 1
+      evidence: Material 字段没变。正片来源从录像接口返回值改成手选原文件。
+    evidence_quality:
+      score: 1
+      evidence: 有单测、页面测试、lint、tsc 和 Review。真机字节对比已挂起。
+    durability:
+      score: 2
+      evidence: 硬性规则已写入 .cursor/rules/native-camera-original-footage.mdc，不是临时绕过。
+    duplication_penalty:
+      score: 0
+      evidence: 已有工程知识没有覆盖系统相机原片导入。播放器堆上限教训是另一件事。
+  total: 11
+  mandatory_review: true
+  assessed_at: 2026-12-07T09:30:00.000Z
+  assessed_by: ai
+source:
+  code_note: .ai/notes/FEAT-2026-12-07-native-camera-original-footage.note.md
+  self_test: .ai/plans/FEAT-2026-12-07-native-camera-original-footage.execution.yaml#self_test
+  review: .ai/plans/FEAT-2026-12-07-native-camera-original-footage.execution.yaml#review
+iterations: []
+orchestrator_ref: null
+repo_facts: []

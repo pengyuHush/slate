@@ -3,14 +3,11 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { recoverPendingCapture } from '../src/lib/camera';
 import { backfillThumbnails } from '../src/lib/thumbs';
 import { demoDb } from '../src/lib/web-demo';
 import { useStore } from '../src/store';
 import { colors, fontSize, radius, space } from '../src/theme/design';
 
-/** 相机回来后 App 可能被重建，只补记一次，避免重复入库 */
-let recoveryAttempted = false;
 let thumbBackfillStarted = false;
 
 export default function RootLayout() {
@@ -33,20 +30,6 @@ export default function RootLayout() {
     const state = useStore.getState();
     if (state.db.plans.length > 0) return;
     useStore.setState({ db: demoDb() });
-  }, [ready]);
-
-  useEffect(() => {
-    if (!ready || recoveryAttempted) return;
-    recoveryAttempted = true;
-    (async () => {
-      const capture = await recoverPendingCapture();
-      const state = useStore.getState();
-      const shotId = state.db.lastShootShotId;
-      if (capture && shotId) {
-        await state.addMaterial(shotId, capture);
-        state.setLastShootShot(null);
-      }
-    })().catch(() => undefined);
   }, [ready]);
 
   // 老数据没有封面时后台补齐（顺序执行，不阻塞启动）

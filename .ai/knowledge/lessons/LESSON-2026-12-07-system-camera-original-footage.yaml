@@ -1,0 +1,94 @@
+schema_version: kdd-knowledge/v1
+id: LESSON-2026-12-07-system-camera-original-footage
+version: 0.1.1
+spec_id: FEAT-2026-12-07-native-camera-original-footage
+title: 拍摄正片必须来自系统相机实拍后的原文件
+document_type: lesson
+summary: 录像接口会按选择器参数重新编码。正片要先用系统相机按用户参数拍摄，再由用户手选并按字节入库。
+problem: 拍摄页用 launchCameraAsync 和 High 当场编码。得到的文件不是用户在系统相机 App 里按自己的帧率、分辨率和 HDR 参数录下的原文件。
+root_cause: iOS 的 UIImagePicker 和 Android 的 ACTION_VIDEO_CAPTURE 只是录像接口。它们不读取系统相机 App 的拍摄配置，也不会把那份原文件交回。
+prevention: 正片只允许系统相机实拍、用户手选、字节复制、zip store。不要用 App 内录像或录像 Intent 生成正片。缩略图单独存放。
+checklist:
+  - 拍摄入口是否还调用 launchCameraAsync、ACTION_VIDEO_CAPTURE 或 App 内录像？
+  - iOS 相册导入是否显式使用 Passthrough，并且 allowsEditing 为 false？
+  - Android 的 content 地址是否请求原始格式，失败时是否删除半截文件？
+  - 导出是否仍是 store，缩略图有没有替换正片文件？
+repos:
+  - slate
+modules:
+  - src/lib/camera.ts
+  - src/lib/originalImport.ts
+  - modules/original-media-copy
+symbols:
+  - src/lib/camera.ts#openSystemCamera
+  - src/lib/camera.ts#storeCapture
+  - src/lib/fs.ts#copyAndroidOriginal
+contracts:
+  - 正片来源是系统相机实拍后的手选文件。入库和导出只做字节复制。
+tags:
+  - capture
+  - original-footage
+severity: medium
+scope: single-repo
+authority: draft
+valid_from: 0.1.1
+valid_until: null
+supersedes: []
+refs:
+  - .ai/knowledge/engineering/FEAT-2026-12-07-native-camera-original-footage.yaml
+  - .ai/specs/FEAT-2026-12-07-native-camera-original-footage.yaml
+  - .cursor/rules/native-camera-original-footage.mdc
+evidence:
+  - originalImport.test.ts 扫描拍摄页、布局和相机模块，禁止 launchCameraAsync 与 ACTION_VIDEO_CAPTURE
+  - Review result pass。真机字节对比为 pass_with_waiver
+content_hash: sha256:2db337a6f7aa4c30474811f813beaec1ec24f3f3c7aca14a89e7b75a3b74a58e
+provenance:
+  spec_id: FEAT-2026-12-07-native-camera-original-footage
+  repo: slate
+  branch: main
+  commit: null
+  target_branch: main
+  merged_to_target: false
+  reviewed_at: 2026-12-07T09:27:35.661Z
+  reviewed_by: ai
+  confirmation_blocker: 业务代码和这条 Lesson 都还没有提交，不能确认到 main。
+value_assessment:
+  schema_version: knowledge-value/v2
+  difficulty: standard
+  dimensions:
+    business_impact:
+      score: 2
+      evidence: 拍错来源会让导出的正片不是用户在系统相机里按参数录下的文件。
+    reuse_scope:
+      score: 2
+      evidence: 拍摄、入库、相册选择和 Android 拷贝都会再次碰到这条约束。
+    technical_novelty:
+      score: 2
+      evidence: 录像接口看起来像原相机，实际不沿用系统相机 App 的拍摄参数。
+    recurrence_risk:
+      score: 1
+      evidence: 一键拍摄的需求很容易再接回 launchCameraAsync。
+    contract_scope:
+      score: 1
+      evidence: Material 字段没变，正片来源契约变了。
+    evidence_quality:
+      score: 1
+      evidence: 有源码扫描测试和 Review。真机大小对比已挂起。
+    durability:
+      score: 2
+      evidence: 约束已经写成光标规则，并有测试扫描禁止项。
+    duplication_penalty:
+      score: 0
+      evidence: 已有 Lesson 讲的是播放器堆、返回路径和滑块，没有覆盖原片来源。
+  total: 11
+  mandatory_review: true
+  assessed_at: 2026-12-07T09:34:00.000Z
+  assessed_by: ai
+orchestrator_ref: null
+repo_facts: []
+enforcement: rule
+last_validated_at: 2026-12-07
+hit_count: 0
+last_applied_at: null
+promoted_rule: .cursor/rules/native-camera-original-footage.mdc
+superseded_by: null

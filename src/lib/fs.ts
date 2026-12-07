@@ -100,9 +100,31 @@ export function availableBytes(): number {
 export async function copyInto(sourceUri: string, target: File): Promise<string> {
   ensureDir(target.parentDirectory);
   if (target.exists) target.delete();
-  const source = new File(sourceUri);
-  await source.copy(target);
-  return target.uri;
+  try {
+    const source = new File(sourceUri);
+    await source.copy(target);
+    return target.uri;
+  } catch (error) {
+    if (target.exists) target.delete();
+    throw error;
+  }
+}
+
+/**
+ * Android content URI 必须向系统声明要原始格式。
+ * 失败时删掉半截文件，调用方不得把它记成素材。
+ */
+export async function copyAndroidOriginal(sourceUri: string, target: File): Promise<string> {
+  ensureDir(target.parentDirectory);
+  if (target.exists) target.delete();
+  try {
+    const { copyAndroidOriginalFile } = await import('../../modules/original-media-copy');
+    await copyAndroidOriginalFile(sourceUri, target.uri);
+    return target.uri;
+  } catch (error) {
+    if (target.exists) target.delete();
+    throw error;
+  }
 }
 
 export function fileSize(uri: string): number {

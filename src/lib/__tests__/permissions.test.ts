@@ -14,10 +14,8 @@ const picker = vi.hoisted(() => ({
 vi.mock('expo-image-picker', () => ({
   requestCameraPermissionsAsync: vi.fn(async () => ({ granted: picker.cameraGranted })),
   requestMediaLibraryPermissionsAsync: vi.fn(async () => ({ granted: picker.libraryGranted })),
-  launchCameraAsync: vi.fn(async () => picker.cameraResult),
   launchImageLibraryAsync: vi.fn(async () => picker.libraryResult),
-  getPendingResultAsync: vi.fn(async () => picker.pendingResult),
-  UIImagePickerControllerQualityType: { High: 0 },
+  VideoExportPreset: { Passthrough: 'passthrough' },
 }));
 
 vi.mock('expo-file-system', () => {
@@ -55,12 +53,21 @@ vi.mock('expo-file-system', () => {
   };
 });
 
+const intent = vi.hoisted(() => ({
+  startActivityAsync: vi.fn(async () => ({ resultCode: 0 })),
+}));
+
+vi.mock('expo-intent-launcher', () => ({
+  startActivityAsync: intent.startActivityAsync,
+}));
+
 vi.mock('react-native', () => ({
   Linking: { openSettings: vi.fn(async () => undefined) },
   Alert: { alert: vi.fn() },
+  Platform: { OS: 'ios' },
 }));
 
-import { captureVideo, recoverPendingCapture } from '../camera';
+import { openSystemCamera } from '../camera';
 import { pickVideoFromLibrary } from '../video';
 import { PermissionDeniedError } from '../permissions';
 import { handlePermissionError } from '../permission-alert';
@@ -75,37 +82,14 @@ const videoAsset = {
   fileSize: 1024,
 };
 
-describe('相机权限', () => {
+describe('系统相机入口', () => {
   beforeEach(() => {
-    picker.cameraGranted = true;
-    picker.libraryGranted = true;
-    picker.cameraResult = { canceled: true, assets: null };
-    picker.libraryResult = { canceled: true, assets: null };
-    picker.pendingResult = null;
+    intent.startActivityAsync.mockClear();
   });
 
-  it('拒绝相机权限时抛 PermissionDeniedError(camera)，不是静默返回 null', async () => {
-    picker.cameraGranted = false;
-    await expect(captureVideo()).rejects.toBeInstanceOf(PermissionDeniedError);
-    await expect(captureVideo()).rejects.toMatchObject({ kind: 'camera' });
-  });
-
-  it('授权但用户取消时返回 null', async () => {
-    await expect(captureVideo()).resolves.toBeNull();
-  });
-
-  it('录制成功时返回时长与体积', async () => {
-    picker.cameraResult = { canceled: false, assets: [videoAsset] };
-    await expect(captureVideo()).resolves.toMatchObject({ durationMs: 5000, sizeBytes: 1024, width: 1080 });
-  });
-
-  it('Android 回收后能从 pending 结果恢复', async () => {
-    picker.pendingResult = { canceled: false, assets: [videoAsset] };
-    await expect(recoverPendingCapture()).resolves.toMatchObject({ durationMs: 5000 });
-  });
-
-  it('没有 pending 结果时返回 null', async () => {
-    await expect(recoverPendingCapture()).resolves.toBeNull();
+  it('iOS 不拉起相机', async () => {
+    await expect(openSystemCamera()).resolves.toBe('instructions-only');
+    expect(intent.startActivityAsync).not.toHaveBeenCalled();
   });
 });
 

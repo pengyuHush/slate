@@ -1,6 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
 import { refDir, copyInto, ensureDir, fileSize } from './fs';
+import { libraryOriginalOptions } from './originalImport';
 import { PermissionDeniedError } from './permissions';
 
 export interface PickedVideo {
@@ -60,11 +61,13 @@ export async function requestLibraryPermission(): Promise<boolean> {
 export async function pickVideoFromLibrary(): Promise<PickedVideo | null> {
   const granted = await requestLibraryPermission();
   if (!granted) throw new PermissionDeniedError('library');
+  const original = libraryOriginalOptions();
   const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ['videos'],
-    allowsMultipleSelection: false,
-    allowsEditing: false,
-    quality: 1,
+    mediaTypes: original.mediaTypes,
+    allowsMultipleSelection: original.allowsMultipleSelection,
+    allowsEditing: original.allowsEditing,
+    quality: original.quality,
+    videoExportPreset: ImagePicker.VideoExportPreset.Passthrough,
   });
   if (result.canceled || !result.assets?.length) return null;
   const first = result.assets[0];

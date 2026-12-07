@@ -16,7 +16,7 @@ iOS / Android 通用，单代码库。
 | 状态 | zustand + 本地持久化（AsyncStorage 或 expo-sqlite） | 单机、无后端 |
 | 视频播放 | expo-video | 参考镜头按时间区间循环播放 |
 | 视频导入 | expo-image-picker（library） / expo-document-picker | 读取相册或本地文件 |
-| 拍摄 | expo-image-picker（launchCameraAsync, video） | 调系统相机拍摄，录完回 App 拿到文件 |
+| 拍摄 | 系统相机 App 实拍后，相册手选原片 | Android 可打开相机 App；正片两端都从相册导入，按字节复制 |
 | 文件系统 | expo-file-system | 素材按镜头名称归档到 App 文档目录 |
 | 压缩导出 | archiver 不可用 → 用 expo-file-system + JS zip 库（如 `fflate`） | 导出 zip 到可分享目录 |
 | 分享 | expo-sharing | 隔空投送 / 微信发送 |
@@ -63,7 +63,7 @@ assets/                  图标、占位图
 ## 关键约束
 
 - 无后端、无账号体系；所有数据留在本机。
-- iOS 不允许第三方 App 拉起系统相机后取回文件，因此「拍摄」= `launchCameraAsync` 系统相机面板，录完自动回 App。
+- iOS 不能从系统相机 App 直接取回原文件。拍摄正片是用户在系统相机里按参数拍完后，再从相册手选导入。Android 可以打开相机 App，文件同样要手选。
 - 参考镜头按元数据区间存储，不重新编码视频，避免引入 ffmpeg 依赖。
 - 竖版 9:16 优先；横版素材按 contain 显示。
 

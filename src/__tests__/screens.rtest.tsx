@@ -231,7 +231,9 @@ describe('拍摄执行', () => {
     routerMock.__setParams({ planId: 'p1', shotId: 's1' });
     const view = await render(<ShootScreen />);
     expect(view.getByText(/镜头 01 · 开场 · 切菜特写/)).toBeTruthy();
-    expect(view.getByText('拍摄 · 打开原相机')).toBeTruthy();
+    expect(view.getByText('去系统相机拍摄后导入')).toBeTruthy();
+    expect(view.queryByText('打开相机')).toBeNull();
+    expect(view.queryByText('拍摄 · 打开原相机')).toBeNull();
     expect(view.getByText('下一个')).toBeTruthy();
     expect(view.getByText('清屏')).toBeTruthy();
     expect(view.getByLabelText('播放倍速')).toBeTruthy();
@@ -254,7 +256,9 @@ describe('拍摄执行', () => {
 
     await fireEvent.press(view.getByLabelText('清屏播放'));
     expect(view.getByText('退出清屏')).toBeTruthy();
-    expect(view.getByText('拍摄 · 打开原相机')).toBeTruthy();
+    expect(view.getByText('去系统相机拍摄后导入')).toBeTruthy();
+    expect(view.queryByText('打开相机')).toBeNull();
+    expect(view.queryByText('拍摄 · 打开原相机')).toBeNull();
     expect(view.queryByText('下一个')).toBeNull();
     expect(view.queryByText('重看参考')).toBeNull();
     expect(view.queryByText('提词')).toBeNull();

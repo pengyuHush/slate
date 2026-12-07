@@ -1,0 +1,76 @@
+{
+  "schema_version": "spec-state/v2",
+  "spec_id": "FEAT-2026-12-07-native-camera-original-footage",
+  "current_state": "READY_TO_COMMIT",
+  "revision": 12,
+  "updated_by_session": "session-20261207-native-camera",
+  "updated_at": "2026-12-07T09:36:15.452Z",
+  "history": [
+    {
+      "event": "SPEC_CREATED",
+      "actor": "session-20261207-native-camera",
+      "at": "2026-12-07T08:52:00.000Z",
+      "difficulty": "standard"
+    },
+    {
+      "event": "SPEC_SUBMITTED_FOR_CLARIFICATION",
+      "actor": "session-20261207-native-camera",
+      "at": "2026-12-07T08:53:25.632Z"
+    },
+    {
+      "event": "CLARIFICATION_COMPLETED",
+      "actor": "session-20261207-native-camera",
+      "at": "2026-12-07T09:07:41.935Z"
+    },
+    {
+      "event": "PLAN_WRITTEN",
+      "actor": "session-20261207-native-camera",
+      "at": "2026-12-07T09:07:42.215Z"
+    },
+    {
+      "event": "PLAN_APPROVED",
+      "actor": "human",
+      "at": "2026-12-07T09:16:01.169Z"
+    },
+    {
+      "event": "CODE_STARTED",
+      "actor": "session-20261207-native-camera",
+      "at": "2026-12-07T09:16:15.142Z"
+    },
+    {
+      "event": "SELF_TEST_PASS_WITH_WAIVER",
+      "actor": "human",
+      "at": "2026-12-07T09:24:53.781Z"
+    },
+    {
+      "event": "REVIEW_PASSED",
+      "actor": "session-20261207-native-camera",
+      "at": "2026-12-07T09:27:35.661Z"
+    },
+    {
+      "event": "KNOWLEDGE_EXTRACTED",
+      "actor": "human",
+      "at": "2026-12-07T09:32:52.625Z"
+    },
+    {
+      "event": "LESSON_LEARNED",
+      "actor": "human",
+      "at": "2026-12-07T09:33:47.067Z"
+    },
+    {
+      "event": "DOC_UPDATED",
+      "actor": "session-20261207-native-camera",
+      "at": "2026-12-07T09:35:49.247Z"
+    },
+    {
+      "event": "CLOSURE_READY",
+      "actor": "session-20261207-native-camera",
+      "at": "2026-12-07T09:36:03.522Z"
+    },
+    {
+      "event": "READY_TO_COMMIT",
+      "actor": "session-20261207-native-camera",
+      "at": "2026-12-07T09:36:15.452Z"
+    }
+  ]
+}

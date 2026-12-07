@@ -1,0 +1,101 @@
+id: FEAT-2026-12-07-native-camera-original-footage
+version:
+  current: 0.1.1
+  target: 0.1.1
+  bump: none
+  source: package.json
+title: 拍摄和导出都使用系统相机按拍摄参数得到的原始素材
+type: feature
+priority: P1
+status: READY_TO_COMMIT
+tags:
+  - capture
+  - export
+  - camera
+  - original-footage
+  - captureVideo
+  - exportPlanToZip
+reporter: wupen
+created: 2026-12-07
+difficulty:
+  level: standard
+  decided_by: human
+  reason: 单仓改动，方案已定为系统相机实拍后原样导入。拍摄验收、权限和两端拷贝方式需要澄清，不默认进入 Design。
+description: |
+  ## 背景
+
+  现在点「拍摄 · 打开原相机」会走 `launchCameraAsync`。
+  iOS 由系统录像面板按 High 当场编码，Android 由录像 Intent 返回厂商相机给出的文件。
+  这两条都不是用户在系统「相机」App 里按自己的拍摄参数录下的原文件。
+  拍完后的复制和 zip 导出不再转码：`File.copy` 后，`ZipPassThrough` / `zipSync({ level: 0 })` 原样打包。
+
+  父规格 FEAT-2026-12-01-shooting-plan-assistant 已是 READY_TO_COMMIT，不回改。
+
+  ## 目标
+
+  iOS 和 Android 上，拍摄入库的正片和最终导出的正片，都是用户用系统相机 App、按当时拍摄参数录下的原始文件。
+  采用已确认的方案 A：用户在系统相机里拍完，再把那份文件原样导入。App 不另录一条、不转码、不改分辨率、不改码率、不二次压缩。
+
+  ## 硬性规则
+
+  规则文件：`.cursor/rules/native-camera-original-footage.mdc`。
+  正片只允许这一条链路：系统相机 App 按用户参数拍摄 → 字节复制入库 → zip 以 store 方式导出。
+  缩略图可以另存，不能替换正片。
+
+  ## 已确认范围
+
+  - 仓库：slate（D:\slate）
+  - 版本：当前 0.1.1，留在当前版本，不升级
+  - 平台：iOS 与 Android 都必须满足
+  - 不保留 `launchCameraAsync` 作为正片来源
+
+  ## 明确不做
+
+  - 不改参考视频的区间模型，不把参考镜头裁成新文件
+  - 不引入 ffmpeg，不在导出时重新编码
+  - 不把 App 内自绘相机当作满足本要求的方案
+  - 不回改已结束的父规格文件
+
+  ## 澄清结论
+
+  - 原片只由用户在系统选择器里亲手选中。不自动收片，也不列出最近视频。
+  - Android 尝试打开相机 App。iOS 只提示去系统相机拍摄。两端正片都从相册手选交回。
+  - 本期不做 Web。验收只覆盖 iOS 和 Android。
+  - 详见 .ai/clarification/FEAT-2026-12-07-native-camera-original-footage.context.yaml。
+acceptance_criteria:
+  - iOS 与 Android 的拍摄正片来自系统相机 App 按用户当时参数录下的文件，入库后字节与所选原文件一致。
+  - 拍摄入口不再用 `launchCameraAsync` 或 App 内录像生成正片。
+  - iOS 导入保持不二次压缩；Android 打开所选视频时请求原始格式，避免系统转码。
+  - 导出 zip 内的视频字节与入库文件一致，不对视频内容做 deflate 或转码。
+  - 缩略图单独存放，不替换正片。
+  - 仓库规则写明上述硬性要求，并约束拍摄、入库和导出相关代码。
+  - 用户必须亲手从系统选择器选中原片后才会入库。App 不自动收片。
+  - Android 提供打开相机 App 的入口。iOS 只提示去系统相机拍摄，不拉起相机。
+  - 本期不验收 Web。
+related:
+  repos: [slate]
+  parent_spec: FEAT-2026-12-01-shooting-plan-assistant
+target:
+  repo: slate
+  repo_root: D:\slate
+  artifact_root: D:\slate\.ai
+constraints:
+  architecture_consistency:
+    mode: default
+    activated_by: none
+  native_camera_original:
+    mode: required
+    rule: .cursor/rules/native-camera-original-footage.mdc
+    statement: 拍摄与导出的正片必须是系统相机按拍摄参数得到的原始素材，只允许字节复制。
+inputs:
+  attachments: []
+  conversation_decisions:
+    - type: feature
+    - title: 拍摄和导出都使用系统相机按拍摄参数得到的原始素材
+    - priority: P1
+    - difficulty: standard
+    - repo: slate
+    - version: 0.1.1
+    - bump: none
+    - scope: current-repo
+    - solution: plan-a-system-camera-then-byte-copy

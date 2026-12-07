@@ -31,18 +31,18 @@ supersedes: []
 refs:
   - .ai/specs/BUG-2026-12-02-trim-end-scrub-flicker.yaml
   - .ai/specs/FEAT-2026-12-07-frame-accurate-reference-cut.yaml
-  - .ai/specs/FEAT-2026-12-07-reference-fullscreen-compare-speed.yaml
+  - .ai/specs/FEAT-2026-12-07-native-camera-original-footage.yaml
 evidence:
   - npx vitest run src/domain/__tests__/clipRange.test.ts 与 store.test.ts：45 passed
   - Review result pass。TRACE-001 与 TRACE-002 已接受：一帧镜头按秒显示为 00:00，拍摄页可能反复跳回入点。
   - 拍摄页全屏对照：screens 20 passed，navStack 4 passed，用户确认真机符合预期。
-content_hash: sha256:82df40fff3a15dfd46427993fa951b685ae7b63add1ca4396d5054e77e93a263
+content_hash: sha256:23aecac974cda2b9a07ab4df0beedd9059c72d9e2dd985014acab04b01f3bc4c
 scope: single-repo
 ---
 
 # 成片 · Slate 拍摄计划助手
 
-> 功能技术说明。更新于 2026-12-07，关联 FEAT-2026-12-07-reference-fullscreen-compare-speed。该知识仍是 draft，尚未进入目标分支。
+> 功能技术说明。更新于 2026-12-07，关联 FEAT-2026-12-07-native-camera-original-footage。该知识仍是 draft，尚未进入目标分支。
 
 ## 业务目标
 
@@ -101,10 +101,13 @@ scope: single-repo
 - 行为：`fflate` 的 `Zip` + `ZipPassThrough`，按 64KB 流式读、写；目录条目写 0 字节
 - 失败：抛错，调用方删除半成品 zip
 
-### `captureVideo()`
+### `openSystemCamera()` / `storeCapture()`
 
-- 行为：请求相机权限（拒绝抛 `PermissionDeniedError`）→ `launchCameraAsync({ mediaTypes: ['videos'] })`
-- 返回：`CaptureResult | null`（取消为 null）
+- 行为：拍摄页不再调用 `launchCameraAsync`。Android 用 `android.media.action.VIDEO_CAMERA` 打开系统相机 App，不接收录像结果。iOS 只提示去系统相机拍摄。
+- 入库：用户从相册亲手选中原片。iOS 使用 `VideoExportPreset.Passthrough`。Android 的 `content` 地址走 `original-media-copy`，请求原始格式。
+- 返回：取消选择不入库。拷贝失败会删除半截文件。
+
+更新于 2026-12-07，关联 FEAT-2026-12-07-native-camera-original-footage。
 
 ## 自测与回归
 
@@ -120,7 +123,7 @@ npm run test:all    # 两条一起跑
 
 ## 风险与注意事项
 
-- iOS 不允许第三方 App 拉起系统相机后取回文件，因此用 `launchCameraAsync`（系统相机面板）。
+- iOS 不能从系统相机 App 直接取回原文件。拍摄正片改为用户在系统相机里按参数拍完，再从相册手选导入。Android 可以打开相机 App，但文件同样要手选。
 - 录制中无法叠加提词，提词只在 App 页内可见。
 - 缩略图为占位块（`expo-video-thumbnails` 在 SDK 58 无可用版本）。
 - 参考镜头依赖源视频副本；副本被清理则镜头失效。
