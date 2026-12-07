@@ -87,6 +87,7 @@ vi.mock('../../lib/video', () => ({
 
 import { useStore } from '../index';
 import { emptyDb, type Db } from '../../domain/types';
+import { storeCapture } from '../../lib/camera';
 
 const resetStore = () => {
   deletedPaths.length = 0;
@@ -373,6 +374,72 @@ describe('store: 素材与标签', () => {
     expect(db.materials[0]?.id).toBe(id);
     expect(db.materials[0]?.sizeBytes).toBe(1234);
     expect(db.lastShootShotId).toBe('s1');
+  });
+
+  it('addMaterials 按顺序入库，部分失败保留成功项', async () => {
+    seedDb((db) => {
+      db.plans.push({ id: 'p1', title: 'P', createdAt: 0, updatedAt: 0 });
+      db.shots.push({
+        id: 's1',
+        planId: 'p1',
+        index: 1,
+        name: 's',
+        tagId: null,
+        referenceId: 'r1',
+        startMs: 0,
+        endMs: 1000,
+        createdAt: 0,
+      });
+    });
+    const mock = vi.mocked(storeCapture);
+    mock
+      .mockResolvedValueOnce({ uri: 'file:///cap-1.mp4', sizeBytes: 10, durationMs: 1000 })
+      .mockRejectedValueOnce(new Error('copy failed'))
+      .mockResolvedValueOnce({ uri: 'file:///cap-3.mp4', sizeBytes: 30, durationMs: 3000 });
+
+    const result = await useStore.getState().addMaterials('s1', [
+      { uri: 'file:///cache/1.mp4', durationMs: 1000, width: 0, height: 0, sizeBytes: 10 },
+      { uri: 'file:///cache/2.mp4', durationMs: 2000, width: 0, height: 0, sizeBytes: 20 },
+      { uri: 'file:///cache/3.mp4', durationMs: 3000, width: 0, height: 0, sizeBytes: 30 },
+    ]);
+
+    expect(result.failed).toBe(1);
+    expect(result.added.map((material) => material.uri)).toEqual([
+      'file:///cap-1.mp4',
+      'file:///cap-3.mp4',
+    ]);
+    const db = useStore.getState().db;
+    expect(db.materials.map((material) => material.uri)).toEqual([
+      'file:///cap-1.mp4',
+      'file:///cap-3.mp4',
+    ]);
+    expect(db.materials[0]!.createdAt).toBeLessThan(db.materials[1]!.createdAt);
+    expect(db.lastShootShotId).toBe('s1');
+  });
+
+  it('addMaterials 全部失败时不写库', async () => {
+    seedDb((db) => {
+      db.plans.push({ id: 'p1', title: 'P', createdAt: 0, updatedAt: 0 });
+      db.shots.push({
+        id: 's1',
+        planId: 'p1',
+        index: 1,
+        name: 's',
+        tagId: null,
+        referenceId: 'r1',
+        startMs: 0,
+        endMs: 1000,
+        createdAt: 0,
+      });
+    });
+    vi.mocked(storeCapture).mockRejectedValueOnce(new Error('copy failed'));
+
+    const result = await useStore.getState().addMaterials('s1', [
+      { uri: 'file:///cache/1.mp4', durationMs: 1000, width: 0, height: 0, sizeBytes: 10 },
+    ]);
+
+    expect(result).toEqual({ added: [], failed: 1 });
+    expect(useStore.getState().db.materials).toHaveLength(0);
   });
 
   it('toggleFavorite 切换收藏', () => {

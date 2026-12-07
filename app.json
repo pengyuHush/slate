@@ -3,7 +3,7 @@
     "name": "成片",
     "slug": "slate",
     "scheme": "slate",
-    "version": "0.1.1",
+    "version": "0.2.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0C0C0E",
@@ -30,6 +30,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.slate.app",
+      "buildNumber": "3",
       "infoPlist": {
         "UIFileSharingEnabled": true,
         "LSSupportsOpeningDocumentsInPlace": true
@@ -37,6 +38,7 @@
     },
     "android": {
       "package": "com.slate.app",
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#0C0C0E",
         "foregroundImage": "./assets/android-icon-foreground.png",

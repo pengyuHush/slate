@@ -1,0 +1,77 @@
+id: FEAT-2026-12-07-dual-capture-entry
+version:
+  current: 0.1.2
+  target: 0.2.0
+  bump: minor
+  source: package.json
+title: 拍摄页支持相机直拍和相册多选导入两种取素材方式
+type: feature
+priority: P1
+status: SELF_TESTED
+tags:
+  - capture
+  - camera
+  - avfoundation
+  - image-picker
+  - multi-select
+  - shoot-screen
+  - ios
+  - android
+  - original-footage
+reporter: wupen
+created: 2026-12-07
+difficulty:
+  level: complex
+  decided_by: human
+  reason: 需要新增 iOS AVFoundation 采集能力与参数配置，Android 系统相机结果回传方式待定，还要改造拍摄页入口与多选入库链路，跨原生与前端。
+description: |
+  ## 背景
+
+  拍摄页现在只有一个取素材入口：「去系统相机拍摄后导入」。Android 额外有「打开相机」按钮，只负责拉起系统相机，拍完仍要从相册手选；iOS 没有拉相机入口，只提示用户自己去系统相机拍。两端都不支持一次选多条视频。
+
+  ## 目标
+
+  - 拍摄页底部固定展示两个按钮：「去拍摄」和「从相册中选取」，两端一致。
+  - Android 点「去拍摄」打开系统相机，使用系统相机的默认拍摄参数。
+  - iOS 点「去拍摄」打开 App 内自建相机（AVFoundation），默认 4K 60fps，提供简单参数配置，效果尽量接近系统相机默认拍摄的 4K 60fps 视频；录制完成自动把成片交给 App。
+  - 点「从相册中选取」打开系统相册的视频选择器，支持多选，每个选中视频都作为当前镜头的素材入库。
+
+  ## 需要澄清的点
+
+  - Android 拍摄结束后是否也必须自动入库（需要相机 Intent 回传文件），还是沿用「拍完再从相册手选」。
+  - iOS 自建相机的「简单参数配置」具体范围（分辨率、帧率、前后摄、闪光灯、网格、变焦等）。
+  - 不支持 4K 60fps 的机型如何降级与提示。
+  - 相册多选的上限、顺序，以及 iCloud / 云盘来源的行为。
+  - 自建相机是否同时保存一份到系统相册、是否支持拍摄时显示提词、方向与镜像策略。
+  - 录制编码格式（HEVC / H.264）、音频、防抖、HDR 等默认值。
+
+  ## 明确不做
+
+  - 不改参考视频 / 参考镜头模型与拆解页。
+  - 不引入云端转码或上传。
+  - 不在 Android 内自绘相机；Android 仍调用系统相机。
+  - 不改变导出 zip 的原字节策略。
+acceptance_criteria:
+  - 拍摄页底部在 Android 与 iOS 上都同时显示「去拍摄」「从相册中选取」两个按钮。
+  - Android 点「去拍摄」打开系统相机录制，结束后自动回到 App，当前镜头新增该视频素材，且字节不被 App 转码、改分辨率或改码率。
+  - iOS 点「去拍摄」打开 App 内 AVFoundation 相机，4K 60fps 绝对优先：设备支持时锁定 4K60，HDR / 防抖不可用不降帧率；设备不支持 4K60 时自动降档并在界面标明实际参数，不崩溃。
+  - iOS 录制完成后自动返回拍摄页并把成片作为当前镜头素材入库，入库文件与录制输出字节一致。
+  - 两端「从相册中选取」都能一次选择多条视频，最多 10 条，按选择顺序全部入库到当前镜头。
+  - iOS 自建相机默认跟随系统录像参数（HEVC、防抖开启、HDR 自动、录音开启），锁竖屏，前置仅预览镜像、成片不镜像，且不在相机画面叠加提词。
+  - iOS 自建相机成片只写入 App，不复制到系统相册。
+  - iOS 首次使用相机 / 麦克风时请求权限；拒绝时展示可去系统设置的引导，不静默失败。
+  - 原有参考镜头循环、倍速、提词、素材预览 / 收藏 / 删除、下一个镜头和 zip 导出行为不被破坏。
+  - 旧的「打开相机」按钮与「仅提示去系统相机」的分支被新入口替换，不再作为独立入口出现。
+related:
+  repos: [slate]
+  parent_spec: FEAT-2026-12-07-native-camera-original-footage
+target:
+  repo: slate
+  repo_root: D:\slate
+  artifact_root: D:\slate\.ai
+constraints:
+  architecture_consistency:
+    mode: default
+    activated_by: none
+inputs:
+  attachments: []

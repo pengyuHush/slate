@@ -1,0 +1,80 @@
+schema_version: kdd-knowledge/v1
+id: FEAT-2026-12-07-dual-capture-entry
+spec_id: FEAT-2026-12-07-dual-capture-entry
+version: 0.2.0
+title: 拍摄页双入口：Android 系统相机直写与 iOS AVFoundation 4K60
+document_type: engineering
+summary: 拍摄页改为「去拍摄 / 从相册中选取」双入口：Android 用系统相机并通过 FileProvider 直写 App 文件，iOS 用 AVFoundation 自建相机并默认 4K60，相册入口最多多选 10 条；入库仍按字节复制、导出仍 store。
+what_happened: |
+  原拍摄页只有一个相册导入入口，Android 额外有「打开相机」但拍完仍需手选，iOS 没有相机入口。
+  本期新增 modules/capture-kit：Android 用 ACTION_VIDEO_CAPTURE + FileProvider EXTRA_OUTPUT 让系统相机直写
+  cache/capture，回到 App 自动入库；iOS 用 AVCaptureSession + AVCaptureMovieFileOutput 自建相机页，
+  按 2160p60 → 2160p30 → 1080p60 → 1080p30 选格式，HDR/防抖不支持时关闭对应特性而不降帧率。
+  相册入口用 expo-image-picker 多选，selectionLimit 10、orderedSelection、Passthrough；
+  store 新增 addMaterials 逐条复制、单次 commit，部分失败保留成功项。
+modules:
+  - modules/capture-kit
+  - src/lib/capture.ts
+  - src/lib/video.ts
+  - src/lib/originalImport.ts
+  - src/store/index.ts
+  - app/capture.tsx
+  - app/plan/[planId]/shoot/[shotId].tsx
+repos: [slate]
+symbols:
+  - modules/capture-kit/ios/CaptureFormatCatalog.swift#CaptureFormatCatalog
+  - modules/capture-kit/ios/CaptureSessionController.swift#CaptureSessionController
+  - modules/capture-kit/android/src/main/java/expo/modules/capturekit/CaptureKitModule.kt#CaptureKitModule
+  - src/lib/capture.ts#recordWithSystemCamera
+  - src/store/index.ts#addMaterials
+contracts:
+  - store.addMaterials(shotId, captures) 批量入库
+  - CaptureFormat / RecordedVideo / CaptureError 平台门面
+tags: [capture, camera, avfoundation, fileprovider, multi-select, 4k60]
+refs:
+  - .ai/specs/FEAT-2026-12-07-dual-capture-entry.yaml
+  - .ai/designs/FEAT-2026-12-07-dual-capture-entry/design.md
+  - .ai/plans/FEAT-2026-12-07-dual-capture-entry.execution.yaml
+evidence:
+  - npx vitest run 101 通过
+  - npx jest --runInBand 31 通过
+  - WSL ./gradlew assembleRelease 成功，APK versionCode 3
+valid_from: 0.2.0
+valid_until: null
+supersedes: []
+content_hash: sha256:222869475e1768fd52c7326cade37f6105a1d015dba5c76867417ec38866ad4f
+scope: single-repo
+authority: draft
+provenance:
+  spec_id: FEAT-2026-12-07-dual-capture-entry
+  repo: slate
+  branch: main
+  commit: null
+  target_branch: main
+  merged_to_target: false
+  reviewed_at: 2026-12-07T20:45:00+08:00
+  reviewed_by: ai
+  confirmation_blocker: 业务代码尚未提交，不能确认到 main。
+value_assessment:
+  schema_version: knowledge-value/v2
+  difficulty: complex
+  dimensions:
+    business_impact: { score: 2, evidence: 拍摄取素材是主流程，双入口直接改变用户录制与导入方式。 }
+    reuse_scope: { score: 2, evidence: 相机门面、批量入库和平台参数可被后续拍摄/素材功能复用。 }
+    technical_novelty: { score: 2, evidence: 4K60 绝对优先、HDR/防抖降级、FileProvider EXTRA_OUTPUT 都是非显然取舍。 }
+    recurrence_risk: { score: 1, evidence: 相机 API 容易再次被误用为「拍完自动回传」。 }
+    contract_scope: { score: 1, evidence: 新增 store.addMaterials 与 Capture 门面，未改 Material/Shot 字段。 }
+    evidence_quality: { score: 1, evidence: 有 diff、单测、渲染测试、WSL 构建与 Review。 }
+    durability: { score: 2, evidence: Android FileProvider 与 iOS AVCaptureSession 是长期平台事实。 }
+    duplication_penalty: { score: 0, evidence: 旧 Lesson 覆盖的是「只允许系统相机手选」，与本期方案冲突。 }
+  total: 11
+  mandatory_review: true
+  assessed_at: 2026-12-07T20:45:00+08:00
+  assessed_by: ai
+source:
+  code_note: .ai/notes/FEAT-2026-12-07-dual-capture-entry.note.md
+  self_test: .ai/plans/FEAT-2026-12-07-dual-capture-entry.execution.yaml#self_test
+  review: .ai/plans/FEAT-2026-12-07-dual-capture-entry.execution.yaml#review
+iterations: []
+orchestrator_ref: null
+repo_facts: []

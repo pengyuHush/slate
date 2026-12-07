@@ -30,10 +30,11 @@ tags:
   - original-footage
 severity: medium
 scope: single-repo
-authority: draft
+authority: superseded
 valid_from: 0.1.1
-valid_until: null
+valid_until: 0.2.0
 supersedes: []
+superseded_by: LESSON-2026-12-07-dual-capture-sources
 refs:
   - .ai/knowledge/engineering/FEAT-2026-12-07-native-camera-original-footage.yaml
   - .ai/specs/FEAT-2026-12-07-native-camera-original-footage.yaml
@@ -91,4 +92,3 @@ last_validated_at: 2026-12-07
 hit_count: 0
 last_applied_at: null
 promoted_rule: .cursor/rules/native-camera-original-footage.mdc
-superseded_by: null

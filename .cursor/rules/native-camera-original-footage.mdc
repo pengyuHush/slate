@@ -1,30 +1,32 @@
 ---
-description: 拍摄与导出的正片必须是系统相机按拍摄参数得到的原始文件
-globs: "{src/lib/{camera,export,video,zip,fs}.ts,src/store/index.ts,app/plan/**/*.tsx}"
+description: 拍摄正片允许 Android 系统相机直写与 iOS AVFoundation 自建相机，但入库与导出仍然只做字节复制
+globs: "{src/lib/{capture,camera,export,video,zip,fs}.ts,src/store/index.ts,app/capture.tsx,app/plan/**/*.tsx}"
 alwaysApply: false
 ---
 
-# 原相机原始素材
+# 拍摄正片：允许两种相机来源，禁止转码
 
-来源：`FEAT-2026-12-07-native-camera-original-footage`，Lesson `LESSON-2026-12-07-system-camera-original-footage`。硬性要求，iOS 和 Android 都适用。
+来源：`FEAT-2026-12-07-dual-capture-entry`。本规则取代
+`FEAT-2026-12-07-native-camera-original-footage` 中「只允许系统相机 App + 手选」的旧约束。
 
-拍摄入库的正片，以及最终导出的正片，必须是用户在系统相机 App 里、按当时拍摄参数录下的原始文件。
+拍摄页提供两个入口：
 
-只允许这一条链路：
+1. **去拍摄**
+   - Android：`ACTION_VIDEO_CAPTURE` 打开系统相机，用相机默认参数录制；通过
+     FileProvider + `EXTRA_OUTPUT` 让相机直写 App 文件，回到 App 自动入库。
+   - iOS：App 内 AVFoundation 自建相机，4K 60fps 绝对优先；HDR / 防抖按格式能力
+     开关，不因它们把帧率降到 30。录制完成自动入库。
+2. **从相册中选取**：系统视频选择器，最多 10 条，按选择顺序入库，iOS 使用
+   Passthrough。
 
-1. 用户在系统相机 App 中拍摄。
-2. App 按字节复制该文件入库。
-3. 导出 zip 使用 store（不压缩视频内容），解压后的字节与入库文件一致。
+上述两条来源产出的文件，入库和导出都必须满足：
 
-禁止用这些方式生成或替换正片：
+- 按字节复制到 `Documents/Slate/plans/<planId>/shots/<shotId>/`，不转码、不改分辨率、
+  不改码率、不物理裁剪。
+- 导出 zip 使用 store（不压缩视频内容），解压后的字节与入库文件一致。
+- 缩略图可以另存，但不能替换正片。
+- Android content URI 仍要请求原始格式（`EXTRA_ACCEPT_ORIGINAL_MEDIA_FORMAT` /
+  `setRequireOriginal`）；iOS 相册导入仍使用 `Passthrough`。
+- 禁止：`launchCameraAsync`、导出时重新编码、ffmpeg、把缩略图当正片。
 
-- `launchCameraAsync`、`UIImagePickerController` 录像、Android `ACTION_VIDEO_CAPTURE`
-- App 内自绘相机，包括 `expo-camera` 和自研录像
-- 转码、改变分辨率、改变码率、物理裁剪、对视频做 deflate
-
-平台拷贝要求：
-
-- iOS 从相册取得视频时保持 Passthrough，不二次压缩。
-- Android 打开所选视频时请求原始格式（`EXTRA_ACCEPT_ORIGINAL_MEDIA_FORMAT` 或等效的 original），避免系统按解码能力转码。
-
-缩略图可以另存。缩略图不能替换正片。参考镜头继续只存时间区间，不能把正片裁成新文件。
+参考镜头继续只存时间区间，不能把正片裁成新文件。

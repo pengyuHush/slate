@@ -34,6 +34,7 @@ export interface StoreState {
   promoteClips: (planId: Id, clipIds: Id[]) => { added: number; skipped: number };
   updateShot: (id: Id, patch: Partial<Pick<Shot, 'name' | 'tagId' | 'note'>>) => void;
   addMaterial: (shotId: Id, capture: CaptureResult) => Promise<Id | null>;
+  addMaterials: (shotId: Id, captures: CaptureResult[]) => Promise<{ added: Material[]; failed: number }>;
   toggleFavorite: (id: Id) => void;
   deleteMaterial: (id: Id) => Promise<void>;
   createTag: (name: string) => Id | null;
@@ -234,35 +235,59 @@ export const useStore = create<StoreState>((set, get) => {
     },
 
     addMaterial: async (shotId, capture) => {
+      const { added } = await get().addMaterials(shotId, [capture]);
+      return added[0]?.id ?? null;
+    },
+
+    /**
+     * 批量入库：逐条复制，成功项汇总后一次 commit。
+     * 选 10 条 4K 视频时不能并发复制，否则 IO 和内存会被打满；失败项不阻断其他条。
+     */
+    addMaterials: async (shotId, captures) => {
       const db = get().db;
       const shot = db.shots.find((s) => s.id === shotId);
-      if (!shot) return null;
-      const stored = await storeCapture(shot.planId, shotId, capture);
-      const materialId = newId('mat');
-      const material: Material = {
-        id: materialId,
-        shotId,
-        uri: stored.uri,
-        // 封面在入库之后异步补，避免抽帧拖慢「录完立刻看到素材」
-        thumbUri: null,
-        durationMs: stored.durationMs,
-        sizeBytes: stored.sizeBytes,
-        favorite: false,
-        createdAt: Date.now(),
-      };
+      if (!shot || captures.length === 0) return { added: [], failed: shot ? 0 : captures.length };
+
+      const created: Material[] = [];
+      const base = Date.now();
+      let failed = 0;
+
+      for (const capture of captures) {
+        try {
+          const stored = await storeCapture(shot.planId, shotId, capture);
+          created.push({
+            id: newId('mat'),
+            shotId,
+            uri: stored.uri,
+            // 封面在入库之后异步补，避免抽帧拖慢「拍完立刻看到素材」
+            thumbUri: null,
+            durationMs: stored.durationMs,
+            sizeBytes: stored.sizeBytes,
+            favorite: false,
+            createdAt: base + created.length,
+          });
+        } catch {
+          failed += 1;
+        }
+      }
+
+      if (!created.length) return { added: [], failed };
+
       commit((current) => ({
         ...current,
-        materials: [material, ...current.materials],
+        materials: [...created, ...current.materials],
         lastShootShotId: shotId,
       }));
 
-      void createMaterialThumb(materialId, stored.uri)
-        .then((thumbUri) => {
-          if (thumbUri) get().setMaterialThumb(materialId, thumbUri);
-        })
-        .catch(() => undefined);
+      for (const material of created) {
+        void createMaterialThumb(material.id, material.uri)
+          .then((thumbUri) => {
+            if (thumbUri) get().setMaterialThumb(material.id, thumbUri);
+          })
+          .catch(() => undefined);
+      }
 
-      return material.id;
+      return { added: created, failed };
     },
 
 

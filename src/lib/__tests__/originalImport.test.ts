@@ -1,44 +1,46 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  CAPTURE_ENTRY_LABELS,
+  libraryMultiVideoOptions,
   libraryOriginalOptions,
-  shootImportLabel,
-  shootOpenCameraLabel,
-  systemCameraAccess,
+  MAX_LIBRARY_VIDEO_SELECTION,
 } from '../originalImport';
 
-describe('原片导入契约', () => {
-  it('相册导入不裁剪、不再压缩', () => {
-    expect(libraryOriginalOptions()).toEqual({
+describe('拍摄取素材契约', () => {
+  it('拍摄页两个入口文案固定', () => {
+    expect(CAPTURE_ENTRY_LABELS).toEqual({ shoot: '去拍摄', album: '从相册中选取' });
+  });
+
+  it('参考视频导入仍是单选、不裁剪、不转码', () => {
+    expect(libraryOriginalOptions()).toMatchObject({
       mediaTypes: ['videos'],
       allowsMultipleSelection: false,
+      selectionLimit: 1,
+      orderedSelection: false,
       allowsEditing: false,
       quality: 1,
       videoExportPresetName: 'Passthrough',
     });
   });
 
-  it('只有 Android 打开系统相机 App', () => {
-    expect(systemCameraAccess('android')).toBe('open-app');
-    expect(systemCameraAccess('ios')).toBe('instructions-only');
-    expect(shootOpenCameraLabel('android')).toBe('打开相机');
-    expect(shootOpenCameraLabel('ios')).toBeNull();
-    expect(shootImportLabel()).toBe('去系统相机拍摄后导入');
+  it('相册多选最多 10 条，按选择顺序，保持 Passthrough', () => {
+    expect(MAX_LIBRARY_VIDEO_SELECTION).toBe(10);
+    expect(libraryMultiVideoOptions()).toMatchObject({
+      mediaTypes: ['videos'],
+      allowsMultipleSelection: true,
+      selectionLimit: 10,
+      orderedSelection: true,
+      allowsEditing: false,
+      quality: 1,
+      videoExportPresetName: 'Passthrough',
+      preferredAssetRepresentationModeName: 'current',
+      shouldDownloadFromNetwork: true,
+    });
   });
 
-  it('拍摄实现不再调用系统录像面板', () => {
-    const camera = readFileSync(resolve(__dirname, '../camera.ts'), 'utf8');
-    const shoot = readFileSync(resolve(__dirname, '../../../app/plan/[planId]/shoot/[shotId].tsx'), 'utf8');
-    const layout = readFileSync(resolve(__dirname, '../../../app/_layout.tsx'), 'utf8');
-    for (const source of [camera, shoot, layout]) {
-      expect(source).not.toContain('launchCameraAsync');
-      expect(source).not.toContain('ACTION_VIDEO_CAPTURE');
-      expect(source).not.toContain('recoverPendingCapture');
-    }
-    expect(camera).toContain('ANDROID_VIDEO_CAMERA_ACTION');
-    const contract = readFileSync(resolve(__dirname, '../originalImport.ts'), 'utf8');
-    expect(contract).toContain('android.media.action.VIDEO_CAMERA');
-    expect(shoot.match(/<LoopVideo[\s>]/g)?.length ?? 0).toBe(2);
+  it('多选上限被夹在 1 到 10 之间', () => {
+    expect(libraryMultiVideoOptions(0).selectionLimit).toBe(1);
+    expect(libraryMultiVideoOptions(99).selectionLimit).toBe(10);
+    expect(libraryMultiVideoOptions(Number.NaN).selectionLimit).toBe(10);
   });
 });

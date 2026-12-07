@@ -1,0 +1,88 @@
+spec_id: FEAT-2026-12-07-dual-capture-entry
+version:
+  current: 0.1.2
+  target: 0.2.0
+  bump: minor
+  source: package.json
+status: CLARIFIED
+questions:
+  - id: Q1
+    question: Android 拍摄结束后，成片如何回到 App？
+    answer: A
+    resolution: 系统相机直接写入 App 指定文件，回到 App 后自动入库当前镜头；用户不需要再去相册手选。
+  - id: Q2
+    question: iOS 自建相机需要哪些参数配置？
+    answer: C
+    resolution: 在分辨率 / 帧率、前后摄、闪光灯、变焦之外，还要网格、水平仪、曝光调节和点按对焦。
+  - id: Q3
+    question: 设备不支持 4K 60fps 时怎么处理？
+    answer: A
+    resolution: 按可用档位自动降级（4K30 → 1080p60 → 1080p30），界面显示当前实际分辨率与帧率。
+  - id: Q4
+    question: 相册多选的上限和入库顺序怎么定？
+    answer: B
+    resolution: 最多 10 条，按用户选择顺序入库。
+  - id: Q5
+    question: iOS 自建相机拍完是否同时保存到系统相册？
+    answer: A
+    resolution: 只写入 App，不复制到系统相册，避免同一段素材重复占用空间。
+  - id: Q6
+    question: 自建相机拍摄时要不要保留提词？
+    answer: B
+    resolution: 不在相机画面上叠加提词，优先还原系统相机的拍摄体验。
+  - id: Q7
+    question: iOS 录像的编码、防抖、HDR、音频默认值？
+    answer: A
+    resolution: 跟随系统默认：HEVC、防抖开启、HDR 自动、录音开启。
+  - id: Q8
+    question: 拍摄方向与镜像策略？
+    answer: A
+    resolution: 锁定竖屏；前置摄像头只做预览镜像，成片不镜像。
+answers:
+  - id: Q1
+    value: A
+  - id: Q2
+    value: C
+  - id: Q3
+    value: A
+  - id: Q4
+    value: B
+  - id: Q5
+    value: A
+  - id: Q6
+    value: B
+  - id: Q7
+    value: A
+  - id: Q8
+    value: A
+context: |
+  ## 已确认结论
+
+  1. 拍摄页底部固定两个按钮：「去拍摄」和「从相册中选取」，Android / iOS 一致。
+  2. Android「去拍摄」打开系统相机，默认参数录制；相机直接写到 App 指定文件，回到 App 自动入库当前镜头，不再让用户去相册手选。
+  3. iOS「去拍摄」打开 App 内 AVFoundation 自建相机：
+     - 默认目标 4K 60fps，不支持时按 4K30 → 1080p60 → 1080p30 自动降档，并显示实际参数；
+     - 参数配置包含分辨率 / 帧率、前后摄、闪光灯、变焦、网格、水平仪、曝光调节、点按对焦；
+     - 录像跟随系统默认：HEVC、防抖开启、HDR 自动、录音开启；
+     - 锁竖屏，前置仅预览镜像，成片不镜像；
+     - 不在相机画面叠加提词；
+     - 录制完成自动回拍摄页并把成片入库，只写 App，不保存系统相册。
+  4. 「从相册中选取」两端都打开系统视频选择器，最多选 10 条，按选择顺序入库；继续沿用 Passthrough，不转码。
+  5. 原有参考循环、倍速、提词（页面级）、素材预览 / 收藏 / 删除、下一个镜头、zip 原字节导出保持不变。
+
+  ## 对设计与实现的影响
+
+  - iOS 需要新增 AVFoundation 采集原生模块（Swift / Expo Module），负责设备与格式探测、预览、参数控制、录制、临时文件输出。
+  - Android 需要让系统相机写进 App 可读取的文件，需要处理 FileProvider / content URI 与结果校验，不能依赖相机 App 返回值。
+  - 入库仍是「字节复制 + 素材记录」，建议提供批量入库 action，避免多选时逐条 commit 造成中间态。
+  - 相册多选需要 `allowsMultipleSelection` + `selectionLimit: 10` + 有序选择；iOS 多选与 Passthrough 的兼容性在 Design 阶段验证。
+  - 自建相机与页面级提词互斥，进入相机时隐藏提词浮层。
+  - 权限：iOS 首次进入自建相机同时请求相机与麦克风；相册入口沿用现有相册权限与「去设置」引导。Android 打开系统相机不需要 App 自己持有 CAMERA 权限。
+
+  ## 仍未定，交给 Design
+
+  - 自建相机的具体 UI 布局、参数面板形态与默认值展示。
+  - 4K60 的格式探测与降档实现细节（activeFormat、session preset、HDR 与防抖组合）。
+  - Android 相机输出文件的 URI 方案（FileProvider / MediaStore）与部分 ROM 不写文件的兜底。
+  - 多选逐条复制的失败处理、进度提示与部分成功策略。
+  - 自建相机录制中断（来电、退后台、存储不足）的恢复与清理。

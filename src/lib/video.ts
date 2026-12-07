@@ -1,7 +1,12 @@
 import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
 import { refDir, copyInto, ensureDir, fileSize } from './fs';
-import { libraryOriginalOptions } from './originalImport';
+import {
+  libraryMultiVideoOptions,
+  libraryOriginalOptions,
+  MAX_LIBRARY_VIDEO_SELECTION,
+  type LibraryOptions,
+} from './originalImport';
 import { PermissionDeniedError } from './permissions';
 
 export interface PickedVideo {
@@ -61,17 +66,33 @@ export async function requestLibraryPermission(): Promise<boolean> {
 export async function pickVideoFromLibrary(): Promise<PickedVideo | null> {
   const granted = await requestLibraryPermission();
   if (!granted) throw new PermissionDeniedError('library');
-  const original = libraryOriginalOptions();
-  const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: original.mediaTypes,
-    allowsMultipleSelection: original.allowsMultipleSelection,
-    allowsEditing: original.allowsEditing,
-    quality: original.quality,
-    videoExportPreset: ImagePicker.VideoExportPreset.Passthrough,
-  });
+  const result = await launchLibrary(libraryOriginalOptions());
   if (result.canceled || !result.assets?.length) return null;
   const first = result.assets[0];
   return first ? toPickedVideo(first) : null;
+}
+
+/** 拍摄页「从相册中选取」：最多 10 条，返回顺序与选择顺序一致 */
+export async function pickVideosFromLibrary(limit: number = MAX_LIBRARY_VIDEO_SELECTION): Promise<PickedVideo[]> {
+  const granted = await requestLibraryPermission();
+  if (!granted) throw new PermissionDeniedError('library');
+  const result = await launchLibrary(libraryMultiVideoOptions(limit));
+  if (result.canceled || !result.assets?.length) return [];
+  return result.assets.slice(0, limit).map(toPickedVideo);
+}
+
+function launchLibrary(options: LibraryOptions) {
+  return ImagePicker.launchImageLibraryAsync({
+    mediaTypes: options.mediaTypes as ImagePicker.MediaType[],
+    allowsMultipleSelection: options.allowsMultipleSelection,
+    selectionLimit: options.selectionLimit,
+    orderedSelection: options.orderedSelection,
+    allowsEditing: options.allowsEditing,
+    quality: options.quality,
+    videoExportPreset: ImagePicker.VideoExportPreset.Passthrough,
+    preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
+    shouldDownloadFromNetwork: options.shouldDownloadFromNetwork,
+  });
 }
 
 export function videoExtension(video: PickedVideo): string {

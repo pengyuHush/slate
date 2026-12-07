@@ -1,0 +1,71 @@
+schema_version: kdd-knowledge/v1
+id: LESSON-2026-12-07-dual-capture-sources
+version: 0.2.0
+spec_id: FEAT-2026-12-07-dual-capture-entry
+title: 双端拍摄入口别共用一条回传链路
+document_type: lesson
+summary: 拍摄入口要按平台区分系统相机与自建相机，并显式处理格式降级、结果回传和批量入库。
+problem: 两端拍摄入口若都假设「拉起相机后文件会自动回来」，Android 会拿不到文件，iOS 会退回系统相机手选，4K60 也无法保证。
+root_cause: Android 相机 Intent 需要 FileProvider + EXTRA_OUTPUT 才能把文件写到 App；iOS 没有把系统相机成片交回的公开 API，只能用 AVCaptureSession 自建并自行处理格式与录制。
+prevention: 按平台拆分相机实现：Android 用系统相机直写 App 文件并校验空文件；iOS 用 AVFoundation 自建相机，4K60 绝对优先，HDR/防抖不支持就关闭对应特性；两端都从统一 RecordedVideo 契约入库。
+checklist:
+  - Android 是否用 FileProvider + EXTRA_OUTPUT，并在 RESULT_OK 后校验文件存在且非空？
+  - iOS 是否按 2160p60 → 2160p30 → 1080p60 → 1080p30 选档，且不因 HDR/防抖降帧率？
+  - 自建相机是否锁竖屏、前置只做预览镜像、成片不镜像？
+  - 相册多选是否限制 10 条并按选择顺序入库？
+  - 入库是否仍字节复制、导出仍 store，缩略图不替换正片？
+repos: [slate]
+modules:
+  - modules/capture-kit
+  - src/lib/capture.ts
+  - src/store/index.ts
+symbols:
+  - modules/capture-kit/android/src/main/java/expo/modules/capturekit/CaptureKitModule.kt#CaptureKitModule
+  - modules/capture-kit/ios/CaptureSessionController.swift#CaptureSessionController
+  - src/lib/capture.ts#recordWithSystemCamera
+contracts:
+  - RecordedVideo / CaptureFormat / CaptureError
+tags: [capture, camera, avfoundation, fileprovider, 4k60]
+severity: medium
+enforcement: recall
+scope: single-repo
+authority: draft
+valid_from: 0.2.0
+valid_until: null
+supersedes:
+  - LESSON-2026-12-07-system-camera-original-footage
+refs:
+  - .ai/specs/FEAT-2026-12-07-dual-capture-entry.yaml
+  - .ai/designs/FEAT-2026-12-07-dual-capture-entry/design.md
+evidence:
+  - capture-kit 双端实现与 capture.rtest / originalImport / store 测试
+  - 仓库规则 native-camera-original-footage.mdc 已改写
+content_hash: sha256:cd6c682150f5398f886319a23a3a7af4b5510b13b81c209efc0d093d67f9d00f
+provenance:
+  spec_id: FEAT-2026-12-07-dual-capture-entry
+  repo: slate
+  branch: main
+  commit: null
+  target_branch: main
+  merged_to_target: false
+  reviewed_at: 2026-12-07T20:45:00+08:00
+  reviewed_by: ai
+  confirmation_blocker: 业务代码尚未提交，不能确认到 main。
+value_assessment:
+  schema_version: knowledge-value/v2
+  difficulty: complex
+  dimensions:
+    business_impact: { score: 2, evidence: 拍摄主流程。 }
+    reuse_scope: { score: 2, evidence: 后续拍摄、导入、素材功能都可复用。 }
+    technical_novelty: { score: 2, evidence: 平台差异与 4K60 降级是非显然事实。 }
+    recurrence_risk: { score: 1, evidence: 相机入口容易再次被写回单一路径。 }
+    contract_scope: { score: 1, evidence: 新增 RecordedVideo 门面。 }
+    evidence_quality: { score: 1, evidence: 有代码与测试。 }
+    durability: { score: 2, evidence: 平台 API 长期有效。 }
+    duplication_penalty: { score: 0, evidence: 旧 Lesson 已过时。 }
+  total: 11
+  mandatory_review: true
+  assessed_at: 2026-12-07T20:45:00+08:00
+  assessed_by: ai
+orchestrator_ref: null
+repo_facts: []

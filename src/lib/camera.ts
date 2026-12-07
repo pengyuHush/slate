@@ -1,19 +1,10 @@
 import { Platform } from 'react-native';
 import { File } from 'expo-file-system';
 import { copyAndroidOriginal, copyInto, ensureDir, fileSize, shotDir } from './fs';
-import { ANDROID_VIDEO_CAMERA_ACTION, systemCameraAccess } from './originalImport';
 import type { PickedVideo } from './video';
 
 export interface CaptureResult extends PickedVideo {
   sizeBytes: number;
-}
-
-/** 只在 Android 拉起系统相机 App。不会接收录像结果，正片仍要用户从相册手选。 */
-export async function openSystemCamera(): Promise<'opened' | 'instructions-only'> {
-  if (systemCameraAccess(Platform.OS) !== 'open-app') return 'instructions-only';
-  const { startActivityAsync } = await import('expo-intent-launcher');
-  await startActivityAsync(ANDROID_VIDEO_CAMERA_ACTION);
-  return 'opened';
 }
 
 export interface StoredCapture {

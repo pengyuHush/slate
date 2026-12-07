@@ -18,8 +18,10 @@ export interface ClipNameSheetProps {
   mode?: 'create' | 'edit';
   tags: Tag[];
   defaultTagId?: string | null;
+  /** 新建时是否默认把镜头加入待拍摄列表；默认 true */
+  defaultAddToShootList?: boolean;
   onCancel: () => void;
-  onSave: (input: { name: string; tagId: string | null }) => void;
+  onSave: (input: { name: string; tagId: string | null; addToShootList: boolean }) => void;
   onManageTags?: () => void;
   errorMessage?: string | null;
   /** 保存中：禁用输入与按钮，避免连点生成重复镜头 */
@@ -42,6 +44,7 @@ export function ClipNameSheet({
   mode = 'create',
   tags,
   defaultTagId = null,
+  defaultAddToShootList = true,
   onCancel,
   onSave,
   onManageTags,
@@ -51,7 +54,9 @@ export function ClipNameSheet({
 }: ClipNameSheetProps) {
   const [name, setName] = useState(defaultName);
   const [tagId, setTagId] = useState<string | null>(defaultTagId);
+  const [addToShootList, setAddToShootList] = useState(defaultAddToShootList);
 
+  const submit = () => onSave({ name, tagId, addToShootList });
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
@@ -85,7 +90,7 @@ export function ClipNameSheet({
             style={styles.input}
             autoFocus
             returnKeyType="done"
-            onSubmitEditing={() => onSave({ name, tagId })}
+            onSubmitEditing={submit}
             editable={!saving}
           />
 
@@ -102,6 +107,25 @@ export function ClipNameSheet({
             ) : null}
           </View>
 
+          {mode === 'create' ? (
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: addToShootList, disabled: saving }}
+              accessibilityLabel="加入待拍摄列表"
+              disabled={saving}
+              onPress={() => setAddToShootList((value) => !value)}
+              style={styles.addToList}
+            >
+              <View style={[styles.checkbox, addToShootList && styles.checkboxOn]}>
+                {addToShootList ? <Text style={styles.checkboxMark}>✓</Text> : null}
+              </View>
+              <View style={styles.addToListText}>
+                <Text style={styles.addToListLabel}>加入待拍摄列表</Text>
+                <Text style={styles.addToListHint}>保存后直接进入计划的镜头清单，可以开始拍摄</Text>
+              </View>
+            </Pressable>
+          ) : null}
+
           {errorMessage ? <Text style={styles.error}>{errorMessage}</Text> : null}
 
           <View style={styles.footer}>
@@ -111,7 +135,7 @@ export function ClipNameSheet({
               size="sm"
               loading={saving}
               disabled={saving}
-              onPress={() => onSave({ name, tagId })}
+              onPress={submit}
             />
           </View>
           </ScrollView>
@@ -209,6 +233,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   manageGlyph: { color: colors.textSecondary, fontSize: 14 },
+  addToList: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, paddingVertical: 2 },
+  checkbox: {
+    width: 20,
+    height: 20,
+    marginTop: 1,
+    borderRadius: radius.sm,
+    borderWidth: 1.5,
+    borderColor: colors.textTertiary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  checkboxMark: { color: colors.onAccent, fontSize: 12, fontWeight: '700' },
+  addToListText: { flex: 1, gap: 2 },
+  addToListLabel: { fontSize: fontSize.body, fontWeight: '600', color: colors.textPrimary },
+  addToListHint: { fontSize: fontSize.xs, color: colors.textTertiary },
   error: { color: colors.danger, fontSize: fontSize.sm },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   duration: { fontSize: fontSize.sm, color: colors.textSecondary },

@@ -34,6 +34,7 @@ export default function ReferenceBreakdownScreen() {
   const createClip = useStore((state) => state.createClip);
   const updateClip = useStore((state) => state.updateClip);
   const deleteClip = useStore((state) => state.deleteClip);
+  const promoteClips = useStore((state) => state.promoteClips);
 
   const reference = db.references.find((r) => r.id === refId);
   const clips = useMemo(
@@ -147,7 +148,15 @@ export default function ReferenceBreakdownScreen() {
   const ordinal = nextClipOrdinal(db.clips, refId);
   const draftName = `镜头 ${String(ordinal).padStart(2, '0')}`;
 
-  const onSaveClip = async ({ name, tagId }: { name: string; tagId: string | null }) => {
+  const onSaveClip = async ({
+    name,
+    tagId,
+    addToShootList,
+  }: {
+    name: string;
+    tagId: string | null;
+    addToShootList: boolean;
+  }) => {
     if (!pending || saving) return;
     const range = spanRange(pending);
     const result = checkRange(range, reference.durationMs);
@@ -158,7 +167,8 @@ export default function ReferenceBreakdownScreen() {
     setSaving(true);
     try {
       const thumbUri = await createClipThumb(reference.uri, range.startMs);
-      createClip(refId, { startMs: range.startMs, endMs: range.endMs, name, tagId, thumbUri });
+      const clipId = createClip(refId, { startMs: range.startMs, endMs: range.endMs, name, tagId, thumbUri });
+      if (addToShootList) promoteClips(planId, [clipId]);
       setMarkStartMs(null);
       setMarkEndMs(null);
       holdPlayback('save', range.endMs);

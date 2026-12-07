@@ -16,6 +16,7 @@ vi.mock('expo-image-picker', () => ({
   requestMediaLibraryPermissionsAsync: vi.fn(async () => ({ granted: picker.libraryGranted })),
   launchImageLibraryAsync: vi.fn(async () => picker.libraryResult),
   VideoExportPreset: { Passthrough: 'passthrough' },
+  UIImagePickerPreferredAssetRepresentationMode: { Current: 'current' },
 }));
 
 vi.mock('expo-file-system', () => {
@@ -53,21 +54,12 @@ vi.mock('expo-file-system', () => {
   };
 });
 
-const intent = vi.hoisted(() => ({
-  startActivityAsync: vi.fn(async () => ({ resultCode: 0 })),
-}));
-
-vi.mock('expo-intent-launcher', () => ({
-  startActivityAsync: intent.startActivityAsync,
-}));
-
 vi.mock('react-native', () => ({
   Linking: { openSettings: vi.fn(async () => undefined) },
   Alert: { alert: vi.fn() },
   Platform: { OS: 'ios' },
 }));
 
-import { openSystemCamera } from '../camera';
 import { pickVideoFromLibrary } from '../video';
 import { PermissionDeniedError } from '../permissions';
 import { handlePermissionError } from '../permission-alert';
@@ -81,17 +73,6 @@ const videoAsset = {
   fileName: 'cap.mp4',
   fileSize: 1024,
 };
-
-describe('系统相机入口', () => {
-  beforeEach(() => {
-    intent.startActivityAsync.mockClear();
-  });
-
-  it('iOS 不拉起相机', async () => {
-    await expect(openSystemCamera()).resolves.toBe('instructions-only');
-    expect(intent.startActivityAsync).not.toHaveBeenCalled();
-  });
-});
 
 describe('相册权限', () => {
   beforeEach(() => {

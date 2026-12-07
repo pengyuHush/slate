@@ -4,7 +4,7 @@
  * 不验证像素与交互手势，那些属于真机 Self Test。
  */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { fireEvent, render } from '@testing-library/react-native';
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import { emptyDb, type Db } from '../domain/types';
 import { useStore } from '../store';
@@ -193,8 +193,15 @@ describe('拍摄计划详情', () => {
   });
 });
 
-describe('参考视频拆解', () => {
-  it('渲染镜头数与已拆镜头行', async () => {
+/** 设入点 → 移一帧 → 设出点，打开新建镜头的命名卡 */
+async function openCreateSheet(view: Awaited<ReturnType<typeof render>>) {
+  await fireEvent.press(view.getByText('设为入点'));
+  await fireEvent.press(view.getByLabelText('下一帧'));
+  await fireEvent.press(view.getByText('设为出点'));
+  expect(await view.findByText('命名这个镜头')).toBeTruthy();
+}
+
+describe('参考视频拆解', () => {  it('渲染镜头数与已拆镜头行', async () => {
     setDb(seed());
     routerMock.__setParams({ planId: 'p1', refId: 'r1' });
     const view = await render(<ReferenceScreen />);
@@ -210,6 +217,51 @@ describe('参考视频拆解', () => {
     routerMock.__setParams({ planId: 'p1', refId: 'nope' });
     const view = await render(<ReferenceScreen />);
     expect(view.getByText('参考视频不存在或已被删除')).toBeTruthy();
+  });
+
+  it('保存参考镜头时默认勾选，直接进入计划镜头清单', async () => {
+    setDb(seed());
+    routerMock.__setParams({ planId: 'p1', refId: 'r1' });
+    const view = await render(<ReferenceScreen />);
+
+    await openCreateSheet(view);
+
+    const checkbox = view.getByLabelText('加入待拍摄列表');
+    expect(checkbox.props.accessibilityState.checked).toBe(true);
+
+    await fireEvent.press(view.getByText('保存镜头'));
+
+    await waitFor(() => expect(useStore.getState().db.shots).toHaveLength(2));
+    const added = useStore.getState().db.shots.find((shot) => shot.index === 2);
+    expect(added?.name).toBe('镜头 02');
+    expect(added?.clipId).toBeTruthy();
+    expect(useStore.getState().db.clips).toHaveLength(2);
+  });
+
+  it('取消勾选后只保存参考镜头，不进入待拍摄列表', async () => {
+    setDb(seed());
+    routerMock.__setParams({ planId: 'p1', refId: 'r1' });
+    const view = await render(<ReferenceScreen />);
+
+    await openCreateSheet(view);
+    await fireEvent.press(view.getByLabelText('加入待拍摄列表'));
+    expect(view.getByLabelText('加入待拍摄列表').props.accessibilityState.checked).toBe(false);
+
+    await fireEvent.press(view.getByText('保存镜头'));
+
+    await waitFor(() => expect(useStore.getState().db.clips).toHaveLength(2));
+    expect(useStore.getState().db.shots).toHaveLength(1);
+  });
+
+  it('编辑已有镜头时不显示加入待拍摄列表', async () => {
+    setDb(seed());
+    routerMock.__setParams({ planId: 'p1', refId: 'r1' });
+    const view = await render(<ReferenceScreen />);
+
+    await fireEvent.press(view.getByLabelText('编辑镜头 开场 · 切菜特写'));
+
+    expect(await view.findByText('编辑这个镜头')).toBeTruthy();
+    expect(view.queryByLabelText('加入待拍摄列表')).toBeNull();
   });
 });
 
@@ -231,7 +283,8 @@ describe('拍摄执行', () => {
     routerMock.__setParams({ planId: 'p1', shotId: 's1' });
     const view = await render(<ShootScreen />);
     expect(view.getByText(/镜头 01 · 开场 · 切菜特写/)).toBeTruthy();
-    expect(view.getByText('去系统相机拍摄后导入')).toBeTruthy();
+    expect(view.getByText('去拍摄')).toBeTruthy();
+    expect(view.getByText('从相册中选取')).toBeTruthy();
     expect(view.queryByText('打开相机')).toBeNull();
     expect(view.queryByText('拍摄 · 打开原相机')).toBeNull();
     expect(view.getByText('下一个')).toBeTruthy();
@@ -256,7 +309,8 @@ describe('拍摄执行', () => {
 
     await fireEvent.press(view.getByLabelText('清屏播放'));
     expect(view.getByText('退出清屏')).toBeTruthy();
-    expect(view.getByText('去系统相机拍摄后导入')).toBeTruthy();
+    expect(view.getByText('去拍摄')).toBeTruthy();
+    expect(view.getByText('从相册中选取')).toBeTruthy();
     expect(view.queryByText('打开相机')).toBeNull();
     expect(view.queryByText('拍摄 · 打开原相机')).toBeNull();
     expect(view.queryByText('下一个')).toBeNull();

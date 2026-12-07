@@ -7,14 +7,14 @@ iOS / Android 通用，单机运行，没有账号也没有云同步。
 
 1. **建拍摄计划**：名称、期数、描述；首页显示「进行中」与每个计划拍了几个镜头。
 2. **导入参考视频**：从相册选竖版视频，导入时复制一份到 App 内部，原文件删了也不影响。
-3. **拆参考镜头**：播放中点「标记起点」，播到想要的位置点「截取此刻」。视频会立刻暂停。命名时可以拖起点和终点，上方 9:16 预览显示正在拖的那一帧。保存后从这次终点继续播放；取消则保持暂停。可以命名并打标签（工人出镜 / 博主出镜 / 网络素材，可自定义）。
+3. **拆参考镜头**：播放中点「标记起点」，播到想要的位置点「截取此刻」。视频会立刻暂停。命名时可以拖起点和终点，上方 9:16 预览显示正在拖的那一帧。保存后从这次终点继续播放；取消则保持暂停。可以命名并打标签（工人出镜 / 博主出镜 / 网络素材，可自定义）。命名卡上「加入待拍摄列表」默认勾选，保存后镜头直接进入计划的镜头清单；取消勾选则只存参考镜头。
 4. **多选汇总**：跨多个参考视频勾选镜头，一次性加入计划，序号自动连续。
-5. **按镜头拍摄**：上半屏循环播放该镜头的参考区间，点中间大按钮调**系统相机**录制，录完自动回 App 并把素材挂到该镜头下；素材可播放、收藏、删除；可开小窗提词。
+5. **按镜头拍摄**：上半屏循环播放该镜头的参考区间，底部固定「去拍摄」「从相册中选取」两个入口。Android 用系统相机默认参数录制，拍完自动入库；iOS 用 App 内 AVFoundation 相机，默认 4K 60fps（不支持时自动降档），支持前后摄、闪光灯、变焦、曝光、网格、水平仪和点按对焦。相册一次最多选 10 条，按选择顺序入库；素材可播放、收藏、删除；可开小窗提词。
 6. **归档导出**：归档页按「01_开场-切菜特写」列文件夹，一键打成 zip 调系统分享（隔空投送 / 微信 / 存到文件）。
 
 ## 跑起来
 
-需要 Node 18+，手机装 **Expo Go**（应用商店搜索，需支持 SDK 58）。
+需要 Node 18+。日常预览可以装 **Expo Go**（应用商店搜索，需支持 SDK 58）；但 iOS 自建相机和 Android 原片复制依赖自定义原生模块，必须用 development build / APK，Expo Go 里只能跑其余页面。
 
 ```powershell
 cd D:\slate
@@ -99,6 +99,9 @@ cd ~/slate/android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64
 产出的 APK 用 debug 签名（Expo 模板 release 也签名成 debug），可直接装、可覆盖升级，
 但不能上架或长期分发。
 
+发版前先改 `app.json` 的 `expo.version`（显示版本）和 `expo.android.versionCode`（整数，每次发版必须 +1，否则装不上），
+再同步到 WSL 的 `android/app/build.gradle` 并构建。当前产物：`release/slate-<version>-arm64-release.apk`。
+
 ### 方案 B：EAS 云构建
 
 ```powershell
@@ -122,7 +125,9 @@ app/                    expo-router 路由
     select-clips        多选参考镜头
     shoot/[shotId]      拍摄执行
     archive             归档导出
+  capture.tsx           iOS AVFoundation 相机页
   tags.tsx              标签管理
+modules/capture-kit/    Android 系统相机输出 + iOS AVFoundation 采集模块
 src/
   components/           设计稿组件（TagChip / ClipCard / PlanRow / MaterialRow / LoopVideo …）
   domain/               纯函数：类型、区间校验、序号、导出树、级联删除
@@ -156,7 +161,8 @@ Documents/Slate/                       ← iOS「文件」App 里可见（已开
 
 - **缩略图是深色占位块**：`expo-video-thumbnails` 在 SDK 58 没有可用版本，`expo-video` 生成的缩略图无法落盘复用。
 - **字体用系统字体**，不是设计稿的 Noto Sans SC / Inter。
-- **录制时看不到提词**：iOS 不允许第三方 App 拉起系统相机后取回文件，改用系统相机面板后无法叠加文字，提词只在 App 页面里可见。
+- **录制时看不到提词**：Android 用系统相机时 App 在后台；iOS 自建相机按本期方案也不叠加提词。提词只在拍摄页可见。
+- **iOS 自建相机需要 development build / EAS**：`capture-kit` 是本地 Expo Module，Expo Go 不包含，必须用 dev build 或 APK 验收。
 - **参考镜头不裁剪视频**：存的是「源视频 + 起止时间」，源副本被删则镜头失效。
 - **未提交 git**：当前工作区尚未 `git commit`，见 `.ai/notes/` 下的工程笔记。
 

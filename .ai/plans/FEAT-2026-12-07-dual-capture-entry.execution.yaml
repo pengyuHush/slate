@@ -1,0 +1,1057 @@
+schema_version: execution/v1
+spec_id: FEAT-2026-12-07-dual-capture-entry
+version: 0.2.0
+iterations: []
+plan:
+  spec_id: FEAT-2026-12-07-dual-capture-entry
+  version: 0.2.0
+  status: APPROVED
+  approval:
+    approver: human
+    approved_at: 2026-12-07T20:12:58+08:00
+    comment: 用户批准执行计划，同时批准 step-7 更新 native-camera-original-footage 仓库规则。
+  test_policy:
+    execution_mode: recommended
+    selected_by: human
+    selected_at: 2026-12-07T20:33:00+08:00
+    categories:
+      lint: auto
+      typecheck: auto
+      unit: auto
+      build: auto
+      integration: skipped
+      e2e: human_run
+    external_side_effects: always_ask
+    note: 用户选择执行推荐测试；iOS / Android 真机项标记 human_run，等用户返回结果。
+  estimate: 4-6d
+  cross_boundary: false
+  affected_repos:
+    - slate
+  affected_modules:
+    - app/plan/[planId]/shoot/[shotId].tsx
+    - app/capture.tsx
+    - src/lib/capture.ts
+    - src/lib/video.ts
+    - src/lib/camera.ts
+    - src/lib/originalImport.ts
+    - src/lib/permissions.ts
+    - src/store/index.ts
+    - src/components/capture/**
+    - modules/capture-kit/**
+    - app.json
+    - package.json
+    - .cursor/rules/native-camera-original-footage.mdc
+  acceptance_coverage:
+    - 两端都有「去拍摄」「从相册中选取」两个按钮：step-6
+    - Android 系统相机默认参数、自动入库、原字节：step-3、step-6、step-8
+    - iOS 默认 4K60 绝对优先，不支持才降档并显示：step-4、step-5、step-8
+    - iOS 录制完成自动入库，字节一致：step-4、step-5、step-2、step-8
+    - 相册多选最多 10 条、按选择顺序：step-1、step-2、step-6
+    - iOS 跟随系统编码/防抖/HDR，锁竖屏，前置仅预览镜像，不提词：step-4、step-5
+    - iOS 只写 App，不存系统相册：step-4、step-8
+    - iOS 相机/麦克风权限与去设置引导：step-5、step-6
+    - 原有参考循环/倍速/提词/素材操作/下一个/导出不变：step-6、step-8
+    - 旧入口被替换：step-1、step-6
+  risk:
+    - 仓库规则 `.cursor/rules/native-camera-original-footage.mdc` 目前明确禁止 App 内自绘相机和 Android ACTION_VIDEO_CAPTURE，与本 Spec 冲突。step-7 必须改写该规则，Plan Approval 视为对该规则变更的批准；不改规则直接编码会违反仓库硬约束。
+    - iOS 原生模块只能在 macOS 或 EAS 云构建上编译，Windows 本机无法完成 Swift 编译；真机验收必须使用 dev build / EAS 构建。
+    - 4K60 与 HDR / 防抖是否同时可用因机型而异；设计已定 4K60 绝对优先，需在真机记录实际生效组合。
+    - Android OEM 相机可能忽略 EXTRA_OUTPUT 或返回空文件；已设计 data URI 回退与相册回退，仍需小米 / 华为 / 三星验证。
+    - Expo Modules 原生 View 与 RN 0.88 / Expo 58 的兼容性需要一次最小 demo 验证；若 View 事件桥接不稳定，退回原生全屏控制器。
+    - 4K60 HEVC 体积约 400MB/分钟，批量导入 10 条可能数 GB；批量复制必须顺序执行，并在导入前检查剩余空间。
+    - 多选顺序在 Android 上不保证与点击顺序一致，只能以系统返回顺序为准并在真机记录。
+    - 批量入库部分失败时保留成功项，可能出现「一半入库」的状态，需要 UI 明确提示。
+    - 规则与 Lesson 冲突：`LESSON-2026-12-07-system-camera-original-footage` 的 prevention 仍禁止 App 内录像；本 Spec 由人工批准的 Design 推翻其中 iOS 部分，step-7 同步更新规则，Knowledge 阶段标记 Lesson 被取代。
+  out_of_scope:
+    - Web 拍摄与导入
+    - iOS 保存系统相册副本
+    - 拍摄画面叠加提词
+    - 8K / 120fps / ProRes / Log
+    - Android 内嵌相机
+    - 多选后的裁剪、排序、去重
+    - 云端上传与转码
+  matched_lessons:
+    - LESSON-2026-12-07-system-camera-original-footage
+    - LESSON-2026-12-02-local-player-heap-cap
+  lesson_scan:
+    paths:
+      - .ai/knowledge/lessons/LESSON-2026-12-07-system-camera-original-footage.yaml
+      - .ai/knowledge/lessons/LESSON-2026-12-02-local-player-heap-cap.yaml
+    authority: draft
+    note: |
+      LESSON-2026-12-07-system-camera-original-footage 的 prevention 与本期方案冲突：
+      它禁止 App 内自绘相机和 ACTION_VIDEO_CAPTURE。本期由人工批准的 Design 改为
+      iOS AVFoundation 自建相机、Android 系统相机直写 App 文件，因此 step-7 必须更新
+      仓库规则，并在 Knowledge / Lesson 阶段把该 Lesson 标记为被本 Spec 取代。
+      LESSON-2026-12-02-local-player-heap-cap 仍适用：拍摄页只保留原有参考片播放器，
+      相机页使用原生预览，不新增 expo-video 播放器。
+  requirements_ref:
+    asset_manifest: not_applicable
+    dsl_ssot: not_applicable
+    rep_design: not_applicable
+    rep_tasks: not_applicable
+    reason: 本规格没有 inputs.asset_manifest，需求来自对话与 Spec。
+  knowledge_governance:
+    orchestrator:
+      repo: slate
+      repo_root: D:\slate
+      artifact_root: D:\slate\.ai
+      target_branch: main
+      overview_path: null
+    repo_targets:
+      - repo: slate
+        role: app
+        repo_root: D:\slate
+        artifact_root: D:\slate\.ai
+        target_branch: main
+        required: true
+        knowledge_path: null
+        lesson_path: .ai/knowledge/lessons
+  implementation_steps:
+    - id: step-1
+      repo: slate
+      task: 收敛拍摄入口契约与多选参数。删除旧的平台能力判断，新增「去拍摄 / 从相册中选取」文案、最多 10 条的相册多选参数与 pickVideosFromLibrary；保留单选入口给参考视频导入。
+      files:
+        - src/lib/originalImport.ts
+        - src/lib/video.ts
+        - src/lib/__tests__/originalImport.test.ts
+        - src/lib/__tests__/videoMultiSelect.test.ts
+      self_test:
+        - id: test-step-1
+          command_or_steps: npx vitest run src/lib/__tests__/originalImport.test.ts src/lib/__tests__/videoMultiSelect.test.ts
+          expected: 多选参数为 allowsMultipleSelection true、selectionLimit 10、orderedSelection true、Passthrough；两个按钮文案固定；旧的 shootOpenCameraLabel / systemCameraAccess 断言已移除。
+          required: true
+          result: pass
+          evidence: npx vitest run 于 2026-12-07 通过（originalImport 4 条、videoMultiSelect 3 条）。
+      status: done
+    - id: step-2
+      repo: slate
+      task: 新增 addMaterials 批量入库。逐条 storeCapture，收集成功项后单次 commit；部分失败返回失败数；createdAt 按入库顺序递增；缩略图继续异步补。
+      files:
+        - src/store/index.ts
+        - src/store/__tests__/store.test.ts
+      self_test:
+        - id: test-step-2
+          command_or_steps: npx vitest run src/store/__tests__/store.test.ts
+          expected: 3 条成功时一次 commit 写入 3 条 Material，顺序稳定；1 条复制失败时只写入成功项且 failed=1；lastShootShotId 指向当前镜头。
+          required: true
+          result: pass
+          evidence: store.test.ts 22 条通过，含 addMaterials 部分失败与全失败用例。
+      status: done
+    - id: step-3
+      repo: slate
+      task: 新建 capture-kit 的 Android 原生模块。用 FileProvider + ACTION_VIDEO_CAPTURE + EXTRA_OUTPUT 让系统相机直写 App cache，ActivityResult 校验文件并读时长/宽高；无相机、空文件、取消分别返回明确错误或 null。
+      files:
+        - modules/capture-kit/package.json
+        - modules/capture-kit/expo-module.config.json
+        - modules/capture-kit/index.ts
+        - modules/capture-kit/android/build.gradle
+        - modules/capture-kit/android/src/main/AndroidManifest.xml
+        - modules/capture-kit/android/src/main/res/xml/capture_file_paths.xml
+        - modules/capture-kit/android/src/main/java/expo/modules/capturekit/CaptureKitModule.kt
+        - src/lib/capture.ts
+      self_test:
+        - id: test-step-3
+          command_or_steps: npx tsc --noEmit
+          expected: capture-kit 的 TS 门面与 src/lib/capture.ts 类型通过；Android 分支只在 Platform.OS 为 android 时调用原生方法。
+          required: true
+          result: pass
+          evidence: npm run typecheck 通过。
+        - id: test-step-3-build
+          command_or_steps: 在 WSL 或 EAS 构建 Android dev build，确认 FileProvider 与 capture-kit 自动链接，安装后能调入系统相机。
+          expected: 构建成功；点「去拍摄」能打开系统相机；录制确认后文件出现在当前镜头素材目录。
+          required: true
+          execution: human_run
+          result: pending
+          evidence: WSL ./gradlew assembleRelease 成功（BUILD SUCCESSFUL 2m 04s），APK 含 com.slate.app.capturekit.fileprovider；真机相机回传待验。
+      status: done
+    - id: step-4
+      repo: slate
+      task: 新建 capture-kit 的 iOS AVFoundation 模块。实现会话、格式探测（4K60 绝对优先）、预览 View、录制、前后摄、闪光灯、变焦、曝光、点按对焦、水平仪角度；事件回传录制结果与错误。
+      files:
+        - modules/capture-kit/ios/CaptureKit.podspec
+        - modules/capture-kit/ios/CaptureKitModule.swift
+        - modules/capture-kit/ios/CaptureSessionController.swift
+        - modules/capture-kit/ios/CapturePreviewView.swift
+        - modules/capture-kit/ios/CaptureFormatCatalog.swift
+        - modules/capture-kit/ios/CaptureTiltMonitor.swift
+        - modules/capture-kit/index.ts
+        - src/lib/capture.ts
+      self_test:
+        - id: test-step-4
+          command_or_steps: npx tsc --noEmit
+          expected: iOS 原生 View 的 props / methods / events 类型与 JS 门面一致。
+          required: true
+          result: pass
+          evidence: npm run typecheck 通过；Swift 未在 Windows 编译。
+        - id: test-step-4-build
+          command_or_steps: 用 EAS iOS build 或 macOS 编译，安装到 iPhone 后打开 capture 页。
+          expected: 预览出现；设备支持 4K60 时当前档显示 4K·60；不支持时按 4K30→1080p60→1080p30 降档；录制能产出可播放文件。
+          required: true
+          execution: human_run
+          result: pending
+          evidence: 当前 Windows 环境没有 Xcode，iOS 原生编译未执行。
+      status: in_progress
+    - id: step-5
+      repo: slate
+      task: 新建 iOS 相机页。全屏原生预览 + RN 控件：关闭、参数面板（分辨率/帧率、前后摄、闪光灯、变焦、曝光、网格、水平仪、点按对焦）、录制按钮与已录时长；录制完成自动入库并返回拍摄页，失败和权限拒绝有提示。
+      files:
+        - app/capture.tsx
+        - src/components/capture/CaptureFormatSheet.tsx
+        - src/components/capture/CaptureGrid.tsx
+        - src/__tests__/capture.rtest.tsx
+      self_test:
+        - id: test-step-5
+          command_or_steps: npx jest src/__tests__/capture.rtest.tsx --runInBand
+          expected: 相机页可渲染；默认显示 4K·60；格式降档时显示实际档；无法录制时显示权限或错误提示；录制完成回调触发 addMaterials。
+          required: true
+          result: pass
+          evidence: npx jest src/__tests__/capture.rtest.tsx --runInBand，3 条通过。
+      status: done
+    - id: step-6
+      repo: slate
+      task: 改造拍摄页底部为「去拍摄」「从相册中选取」两个按钮。iOS 去拍摄进入相机页，Android 去拍摄调用系统相机；相册入口支持多选并显示导入进度与成功/失败数量；移除旧「打开相机」与「仅提示」分支，暂停/恢复参考视频。
+      files:
+        - app/plan/[planId]/shoot/[shotId].tsx
+        - src/lib/camera.ts
+        - src/lib/permissions.ts
+        - src/lib/__tests__/permissions.test.ts
+        - src/__tests__/screens.rtest.tsx
+        - package.json
+        - package-lock.json
+      self_test:
+        - id: test-step-6
+          command_or_steps: npx jest src/__tests__/screens.rtest.tsx --runInBand
+          expected: 两端都出现两个按钮；iOS 不再出现「打开相机」；Android 不出现相机页入口；取消相册选择不写入素材；原有参考播放器数量不变。
+          required: true
+          result: pass
+          evidence: npx jest src/__tests__/screens.rtest.tsx --runInBand，23 条通过。
+        - id: test-step-6-typecheck
+          command_or_steps: npm run typecheck
+          expected: 旧 shootOpenCameraLabel / openSystemCamera 引用清理干净，tsc 通过。
+          required: true
+          result: pass
+          evidence: npm run typecheck 通过；grep 旧符号无结果。
+      status: done
+    - id: step-7
+      repo: slate
+      task: 更新仓库规则与文档。改写 native-camera-original-footage 规则，允许 iOS AVFoundation 自建相机和 Android 系统相机直写，同时保留不转码、字节复制、zip store 的硬约束；更新 README 拍摄流程；版本升到 0.2.0 / versionCode 3。
+      files:
+        - .cursor/rules/native-camera-original-footage.mdc
+        - README.md
+        - app.json
+        - package.json
+        - package-lock.json
+        - .ai/notes/FEAT-2026-12-07-dual-capture-entry.note.md
+      self_test:
+        - id: test-step-7
+          command_or_steps: grep 规则文件确认不再出现「禁止 App 内自绘相机」和「禁止 ACTION_VIDEO_CAPTURE」的绝对措辞；npx tsc --noEmit
+          expected: 规则改为「iOS 自建相机 / Android 系统相机直写均允许，但仍禁止转码与二次压缩」；版本号为 0.2.0、versionCode 3。
+          required: true
+          result: pass
+          evidence: 规则已改写；app.json version=0.2.0、versionCode=3；README 已更新；WSL APK 校验 versionCode 3 / versionName 0.2.0。
+      status: done
+    - id: step-8
+      repo: slate
+      task: 真机与构建验收。iOS 验证 4K60 实际参数、降档、权限、自动入库、只写 App；Android 验证系统相机回传、取消、OEM 兼容；两端验证相册多选 10 条与部分失败提示。
+      files: []
+      self_test:
+        - id: test-step-8-ios
+          command_or_steps: iPhone 真机安装 EAS/dev build，进入拍摄页点「去拍摄」，录制 5 秒，检查文件分辨率/帧率/编码；再测不支持 4K60 的机型或强制降档。
+          expected: 支持机型产出 3840×2160@60 的视频；不支持机型按档位降级且界面显示实际值；素材自动入库；系统相册没有新增副本。
+          required: true
+          execution: human_run
+        - id: test-step-8-android
+          command_or_steps: Android 真机安装 dev build，点「去拍摄」录制并确认；再测取消；再测相册多选 10 条。
+          expected: 确认后自动入库且文件非空；取消不写素材；10 条全部入库或明确提示失败项；文件字节与录制输出一致。
+          required: true
+          execution: human_run
+      status: pending
+  self_test_plan:
+    - id: test-step-1
+      step: step-1
+      command_or_steps: npx vitest run src/lib/__tests__/originalImport.test.ts src/lib/__tests__/videoMultiSelect.test.ts
+      expected: 多选参数、两个按钮文案、单选兼容均被锁住。
+      required: true
+    - id: test-step-2
+      step: step-2
+      command_or_steps: npx vitest run src/store/__tests__/store.test.ts
+      expected: 批量入库单次 commit、顺序稳定、部分失败保留成功项。
+      required: true
+    - id: test-step-3
+      step: step-3
+      command_or_steps: npx tsc --noEmit
+      expected: Android capture-kit 门面类型通过。
+      required: true
+    - id: test-step-3-build
+      step: step-3
+      command_or_steps: WSL / EAS 构建 Android dev build 并真机打开系统相机。
+      expected: 构建成功、相机可打开、文件落点正确。
+      required: true
+      execution: human_run
+    - id: test-step-4
+      step: step-4
+      command_or_steps: npx tsc --noEmit
+      expected: iOS 原生 View 契约与 JS 门面一致。
+      required: true
+    - id: test-step-4-build
+      step: step-4
+      command_or_steps: EAS / macOS 编译 iOS，真机打开相机页并录制。
+      expected: 4K60 优先、降档可见、录制文件可播放。
+      required: true
+      execution: human_run
+    - id: test-step-5
+      step: step-5
+      command_or_steps: npx jest src/__tests__/capture.rtest.tsx --runInBand
+      expected: 相机页渲染、格式显示、错误提示、录制回调入库。
+      required: true
+    - id: test-step-6
+      step: step-6
+      command_or_steps: npx jest src/__tests__/screens.rtest.tsx --runInBand && npm run typecheck
+      expected: 两个入口、旧入口清理、取消不入库、播放器数量不变。
+      required: true
+    - id: test-step-7
+      step: step-7
+      command_or_steps: grep 规则与版本字段 + npx tsc --noEmit
+      expected: 规则与 Spec 一致，版本 0.2.0。
+      required: true
+    - id: test-step-8-ios
+      step: step-8
+      command_or_steps: iPhone 真机 4K60 录制、降档、权限、自动入库、相册副本检查。
+      expected: 全部符合验收。
+      required: true
+      execution: human_run
+    - id: test-step-8-android
+      step: step-8
+      command_or_steps: Android 真机系统相机录制、取消、相册多选 10 条。
+      expected: 全部符合验收。
+      required: true
+      execution: human_run
+quality:
+  code:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-07-dual-capture-entry
+      stage: code
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - app/capture.tsx
+        - app/plan/[planId]/shoot/[shotId].tsx
+        - app.json
+        - package.json
+        - package-lock.json
+        - README.md
+        - .cursor/rules/native-camera-original-footage.mdc
+        - src/lib/capture.ts
+        - src/lib/video.ts
+        - src/lib/originalImport.ts
+        - src/lib/camera.ts
+        - src/store/index.ts
+        - src/components/capture/CaptureGrid.tsx
+        - src/components/capture/CaptureFormatSheet.tsx
+        - src/__tests__/capture.rtest.tsx
+        - src/__tests__/screens.rtest.tsx
+        - src/lib/__tests__/originalImport.test.ts
+        - src/lib/__tests__/videoMultiSelect.test.ts
+        - src/lib/__tests__/permissions.test.ts
+        - src/store/__tests__/store.test.ts
+        - modules/capture-kit/package.json
+        - modules/capture-kit/expo-module.config.json
+        - modules/capture-kit/index.ts
+        - modules/capture-kit/android/build.gradle
+        - modules/capture-kit/android/src/main/AndroidManifest.xml
+        - modules/capture-kit/android/src/main/java/expo/modules/capturekit/CaptureKitModule.kt
+        - modules/capture-kit/android/src/main/res/xml/capture_file_paths.xml
+        - modules/capture-kit/ios/CaptureKit.podspec
+        - modules/capture-kit/ios/CaptureKitModule.swift
+        - modules/capture-kit/ios/CaptureSessionController.swift
+        - modules/capture-kit/ios/CapturePreviewView.swift
+        - modules/capture-kit/ios/CaptureFormatCatalog.swift
+        - modules/capture-kit/ios/CaptureTiltMonitor.swift
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - app/capture.tsx
+            - app/plan/[planId]/shoot/[shotId].tsx
+            - app.json
+            - package.json
+            - package-lock.json
+            - README.md
+            - .cursor/rules/native-camera-original-footage.mdc
+            - src/lib/capture.ts
+            - src/lib/video.ts
+            - src/lib/originalImport.ts
+            - src/lib/camera.ts
+            - src/store/index.ts
+            - src/components/capture/CaptureGrid.tsx
+            - src/components/capture/CaptureFormatSheet.tsx
+            - src/__tests__/capture.rtest.tsx
+            - src/__tests__/screens.rtest.tsx
+            - src/lib/__tests__/originalImport.test.ts
+            - src/lib/__tests__/videoMultiSelect.test.ts
+            - src/lib/__tests__/permissions.test.ts
+            - src/store/__tests__/store.test.ts
+            - modules/capture-kit/package.json
+            - modules/capture-kit/expo-module.config.json
+            - modules/capture-kit/index.ts
+            - modules/capture-kit/android/build.gradle
+            - modules/capture-kit/android/src/main/AndroidManifest.xml
+            - modules/capture-kit/android/src/main/java/expo/modules/capturekit/CaptureKitModule.kt
+            - modules/capture-kit/android/src/main/res/xml/capture_file_paths.xml
+            - modules/capture-kit/ios/CaptureKit.podspec
+            - modules/capture-kit/ios/CaptureKitModule.swift
+            - modules/capture-kit/ios/CaptureSessionController.swift
+            - modules/capture-kit/ios/CapturePreviewView.swift
+            - modules/capture-kit/ios/CaptureFormatCatalog.swift
+            - modules/capture-kit/ios/CaptureTiltMonitor.swift
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-07-dual-capture-entry
+      stage: code
+      adapter_results:
+        - result: not_configured
+          adapter_api: quality-adapter/v1
+          reason: quality profile 将 typescript-vue-quality 写成字符串，仓库没有 adapter registry；本次已单独执行 tsc 与 eslint。
+  self_test:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-07-dual-capture-entry
+      stage: self_test
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - app/capture.tsx
+        - app/plan/[planId]/shoot/[shotId].tsx
+        - app.json
+        - package.json
+        - package-lock.json
+        - README.md
+        - .cursor/rules/native-camera-original-footage.mdc
+        - src/lib/capture.ts
+        - src/lib/video.ts
+        - src/lib/originalImport.ts
+        - src/lib/camera.ts
+        - src/store/index.ts
+        - src/components/capture/CaptureGrid.tsx
+        - src/components/capture/CaptureFormatSheet.tsx
+        - src/__tests__/capture.rtest.tsx
+        - src/__tests__/screens.rtest.tsx
+        - src/lib/__tests__/originalImport.test.ts
+        - src/lib/__tests__/videoMultiSelect.test.ts
+        - src/lib/__tests__/permissions.test.ts
+        - src/store/__tests__/store.test.ts
+        - modules/capture-kit/package.json
+        - modules/capture-kit/expo-module.config.json
+        - modules/capture-kit/index.ts
+        - modules/capture-kit/android/build.gradle
+        - modules/capture-kit/android/src/main/AndroidManifest.xml
+        - modules/capture-kit/android/src/main/java/expo/modules/capturekit/CaptureKitModule.kt
+        - modules/capture-kit/android/src/main/res/xml/capture_file_paths.xml
+        - modules/capture-kit/ios/CaptureKit.podspec
+        - modules/capture-kit/ios/CaptureKitModule.swift
+        - modules/capture-kit/ios/CaptureSessionController.swift
+        - modules/capture-kit/ios/CapturePreviewView.swift
+        - modules/capture-kit/ios/CaptureFormatCatalog.swift
+        - modules/capture-kit/ios/CaptureTiltMonitor.swift
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - app/capture.tsx
+            - app/plan/[planId]/shoot/[shotId].tsx
+            - app.json
+            - package.json
+            - package-lock.json
+            - README.md
+            - .cursor/rules/native-camera-original-footage.mdc
+            - src/lib/capture.ts
+            - src/lib/video.ts
+            - src/lib/originalImport.ts
+            - src/lib/camera.ts
+            - src/store/index.ts
+            - src/components/capture/CaptureGrid.tsx
+            - src/components/capture/CaptureFormatSheet.tsx
+            - src/__tests__/capture.rtest.tsx
+            - src/__tests__/screens.rtest.tsx
+            - src/lib/__tests__/originalImport.test.ts
+            - src/lib/__tests__/videoMultiSelect.test.ts
+            - src/lib/__tests__/permissions.test.ts
+            - src/store/__tests__/store.test.ts
+            - modules/capture-kit/package.json
+            - modules/capture-kit/expo-module.config.json
+            - modules/capture-kit/index.ts
+            - modules/capture-kit/android/build.gradle
+            - modules/capture-kit/android/src/main/AndroidManifest.xml
+            - modules/capture-kit/android/src/main/java/expo/modules/capturekit/CaptureKitModule.kt
+            - modules/capture-kit/android/src/main/res/xml/capture_file_paths.xml
+            - modules/capture-kit/ios/CaptureKit.podspec
+            - modules/capture-kit/ios/CaptureKitModule.swift
+            - modules/capture-kit/ios/CaptureSessionController.swift
+            - modules/capture-kit/ios/CapturePreviewView.swift
+            - modules/capture-kit/ios/CaptureFormatCatalog.swift
+            - modules/capture-kit/ios/CaptureTiltMonitor.swift
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-07-dual-capture-entry
+      stage: self_test
+      adapter_results:
+        - result: not_configured
+          adapter_api: quality-adapter/v1
+          reason: quality profile 将 typescript-vue-quality 写成字符串，仓库没有 adapter registry；本次已单独执行 tsc 与 eslint。
+  review:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-07-dual-capture-entry
+      stage: review
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - app/capture.tsx
+        - app/plan/[planId]/shoot/[shotId].tsx
+        - app.json
+        - package.json
+        - package-lock.json
+        - README.md
+        - .cursor/rules/native-camera-original-footage.mdc
+        - src/lib/capture.ts
+        - src/lib/video.ts
+        - src/lib/originalImport.ts
+        - src/lib/camera.ts
+        - src/store/index.ts
+        - src/components/capture/CaptureGrid.tsx
+        - src/components/capture/CaptureFormatSheet.tsx
+        - src/__tests__/capture.rtest.tsx
+        - src/__tests__/screens.rtest.tsx
+        - src/lib/__tests__/originalImport.test.ts
+        - src/lib/__tests__/videoMultiSelect.test.ts
+        - src/lib/__tests__/permissions.test.ts
+        - src/store/__tests__/store.test.ts
+        - modules/capture-kit/package.json
+        - modules/capture-kit/expo-module.config.json
+        - modules/capture-kit/index.ts
+        - modules/capture-kit/android/build.gradle
+        - modules/capture-kit/android/src/main/AndroidManifest.xml
+        - modules/capture-kit/android/src/main/java/expo/modules/capturekit/CaptureKitModule.kt
+        - modules/capture-kit/android/src/main/res/xml/capturekit_file_paths.xml
+        - modules/capture-kit/ios/CaptureKit.podspec
+        - modules/capture-kit/ios/CaptureKitModule.swift
+        - modules/capture-kit/ios/CaptureSessionController.swift
+        - modules/capture-kit/ios/CapturePreviewView.swift
+        - modules/capture-kit/ios/CaptureFormatCatalog.swift
+        - modules/capture-kit/ios/CaptureTiltMonitor.swift
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - app/capture.tsx
+            - app/plan/[planId]/shoot/[shotId].tsx
+            - app.json
+            - package.json
+            - package-lock.json
+            - README.md
+            - .cursor/rules/native-camera-original-footage.mdc
+            - src/lib/capture.ts
+            - src/lib/video.ts
+            - src/lib/originalImport.ts
+            - src/lib/camera.ts
+            - src/store/index.ts
+            - src/components/capture/CaptureGrid.tsx
+            - src/components/capture/CaptureFormatSheet.tsx
+            - src/__tests__/capture.rtest.tsx
+            - src/__tests__/screens.rtest.tsx
+            - src/lib/__tests__/originalImport.test.ts
+            - src/lib/__tests__/videoMultiSelect.test.ts
+            - src/lib/__tests__/permissions.test.ts
+            - src/store/__tests__/store.test.ts
+            - modules/capture-kit/package.json
+            - modules/capture-kit/expo-module.config.json
+            - modules/capture-kit/index.ts
+            - modules/capture-kit/android/build.gradle
+            - modules/capture-kit/android/src/main/AndroidManifest.xml
+            - modules/capture-kit/android/src/main/java/expo/modules/capturekit/CaptureKitModule.kt
+            - modules/capture-kit/android/src/main/res/xml/capturekit_file_paths.xml
+            - modules/capture-kit/ios/CaptureKit.podspec
+            - modules/capture-kit/ios/CaptureKitModule.swift
+            - modules/capture-kit/ios/CaptureSessionController.swift
+            - modules/capture-kit/ios/CapturePreviewView.swift
+            - modules/capture-kit/ios/CaptureFormatCatalog.swift
+            - modules/capture-kit/ios/CaptureTiltMonitor.swift
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-07-dual-capture-entry
+      stage: review
+      adapter_results:
+        - result: not_configured
+          adapter_api: quality-adapter/v1
+          reason: quality profile 将 typescript-vue-quality 写成字符串，仓库没有 adapter registry；本次已单独执行 tsc 与 eslint。
+self_test:
+  result: pass_with_waiver
+  evidence_level: mixed
+  manual_override: true
+  risk_acceptor: human
+  waived_items:
+    - id: ios-build
+      reason: 当前 Windows 环境没有 Xcode，iOS 原生模块未编译；用户选择接受风险并继续 Review。
+      residual_risk: Swift 代码可能有编译错误或运行时桥接问题，4K60/降档/权限均未在 iPhone 验证。
+    - id: device-ios
+      reason: 无 iPhone 真机 / EAS 构建环境，用户选择接受风险。
+      residual_risk: iOS 自建相机的实际画质、帧率、自动入库与相册副本行为未验证。
+    - id: device-android
+      reason: APK 已构建，但用户暂未在 Android 真机验证系统相机回传与多选。
+      residual_risk: 部分 OEM 可能忽略 EXTRA_OUTPUT；10 条 4K 批量导入耗时与失败提示未实测。
+  environment: Windows + WSL Ubuntu-22.04（Android 构建）；iOS 编译需 EAS/macOS
+  checks:
+    - id: lint
+      kind: lint
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npx eslint app src modules --ext .ts,.tsx 退出码 0，2026-12-07。
+      skip_reason: null
+    - id: typecheck
+      kind: typecheck
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npm run typecheck 退出码 0，2026-12-07。
+      skip_reason: null
+    - id: unit
+      kind: unit
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npx vitest run --pool=threads，13 个文件 101 条通过。
+      skip_reason: null
+    - id: render
+      kind: unit
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npx jest --ci --runInBand，4 个套件 31 条通过（含 capture.rtest 3 条）。
+      skip_reason: null
+    - id: android-build
+      kind: build
+      required: true
+      execution: auto
+      side_effect: external
+      result: pass
+      evidence: WSL ./gradlew assembleRelease 成功；APK versionCode 3 / versionName 0.2.0，含 com.slate.app.capturekit.fileprovider。
+      skip_reason: null
+    - id: ios-build
+      kind: build
+      required: true
+      execution: human_run
+      side_effect: external
+      result: skipped
+      evidence: 当前 Windows 环境没有 Xcode；用户 2026-12-07 选择记录豁免并继续 Review。
+      skip_reason: 缺少 macOS/Xcode 工具链，用户接受 iOS 编译风险。
+    - id: device-ios
+      kind: e2e
+      required: true
+      execution: human_run
+      side_effect: none
+      result: skipped
+      evidence: 用户 2026-12-07 选择记录豁免并继续 Review。
+      skip_reason: 等待用户真机测试；用户接受风险。
+    - id: device-android
+      kind: e2e
+      required: true
+      execution: human_run
+      side_effect: none
+      result: skipped
+      evidence: 用户 2026-12-07 选择记录豁免并继续 Review。
+      skip_reason: 等待用户真机测试；用户接受风险。
+    - id: git-scope
+      kind: git
+      required: false
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: 改动集中在拍摄页、capture-kit、导出/入库契约与测试；另有上一轮未提交的命名卡改动仍在工作区。
+      skip_reason: null
+    - id: encoding
+      kind: lint
+      required: false
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: diff 中文文案可读，无 ??? 或 Mojibake。
+      skip_reason: null
+  global_css_impact_check: not_applicable
+  ux_scripts: none
+  allow_review: true
+  notes: |
+    iOS 原生模块已写入但未编译；Android APK 已构建并校验版本与 FileProvider。
+    用户已明确接受 iOS 编译/真机与 Android 真机的剩余风险，进入 Review。
+trace_review:
+  selection: selected
+  selected_by: human
+  selected_at: 2026-12-07T12:36:54.212Z
+  skip_reason: null
+  manifest:
+    schema_version: impact-trace-manifest/v1
+    spec_id: FEAT-2026-12-07-dual-capture-entry
+    api: impact-trace/v1
+    changed_files:
+      - app/capture.tsx
+      - app/plan/[planId]/shoot/[shotId].tsx
+      - app.json
+      - package.json
+      - package-lock.json
+      - README.md
+      - .cursor/rules/native-camera-original-footage.mdc
+      - src/lib/capture.ts
+      - src/lib/video.ts
+      - src/lib/originalImport.ts
+      - src/lib/camera.ts
+      - src/store/index.ts
+      - src/components/capture/CaptureGrid.tsx
+      - src/components/capture/CaptureFormatSheet.tsx
+      - src/__tests__/capture.rtest.tsx
+      - src/__tests__/screens.rtest.tsx
+      - src/lib/__tests__/originalImport.test.ts
+      - src/lib/__tests__/videoMultiSelect.test.ts
+      - src/lib/__tests__/permissions.test.ts
+      - src/store/__tests__/store.test.ts
+      - modules/capture-kit/package.json
+      - modules/capture-kit/expo-module.config.json
+      - modules/capture-kit/index.ts
+      - modules/capture-kit/android/build.gradle
+      - modules/capture-kit/android/src/main/AndroidManifest.xml
+      - modules/capture-kit/android/src/main/java/expo/modules/capturekit/CaptureKitModule.kt
+      - modules/capture-kit/android/src/main/res/xml/capturekit_file_paths.xml
+      - modules/capture-kit/ios/CaptureKit.podspec
+      - modules/capture-kit/ios/CaptureKitModule.swift
+      - modules/capture-kit/ios/CaptureSessionController.swift
+      - modules/capture-kit/ios/CapturePreviewView.swift
+      - modules/capture-kit/ios/CaptureFormatCatalog.swift
+      - modules/capture-kit/ios/CaptureTiltMonitor.swift
+    detected_languages:
+      - typescript
+      - kotlin
+      - swift
+    risk_level: high
+    risk_triggers:
+      - id: configuration
+        severity: high
+        files:
+          - modules/capture-kit/expo-module.config.json
+      - id: dependency
+        severity: high
+        files:
+          - package.json
+          - package-lock.json
+          - modules/capture-kit/package.json
+          - modules/capture-kit/android/build.gradle
+      - id: shared-state
+        severity: medium
+        files:
+          - src/store/index.ts
+          - src/components/capture/CaptureGrid.tsx
+          - src/components/capture/CaptureFormatSheet.tsx
+          - src/store/__tests__/store.test.ts
+    required_analysis:
+      - changed-symbols
+      - callers-and-importers
+      - public-contracts
+      - affected-tests
+  result:
+    schema_version: impact-trace-result/v1
+    api: impact-trace/v1
+    spec_id: FEAT-2026-12-07-dual-capture-entry
+    result: findings
+    analyzed_files:
+      - src/lib/video.ts
+      - src/lib/originalImport.ts
+      - src/lib/capture.ts
+      - src/lib/camera.ts
+      - src/store/index.ts
+      - app/plan/[planId]/index.tsx
+      - app/plan/[planId]/shoot/[shotId].tsx
+      - app/capture.tsx
+      - modules/capture-kit/index.ts
+    changed_symbols:
+      - pickVideoFromLibrary
+      - pickVideosFromLibrary
+      - libraryOriginalOptions
+      - libraryMultiVideoOptions
+      - addMaterial
+      - addMaterials
+      - openSystemCamera
+    affected_modules:
+      - app/plan/[planId]/index.tsx
+      - src/lib/video.ts
+      - src/store/index.ts
+    findings:
+      - id: TRACE-001
+        severity: low
+        changed_symbol: pickVideoFromLibrary
+        affected_module: app/plan/[planId]/index.tsx
+        impact_path:
+          - pickVideoFromLibrary
+          - PlanDetailScreen.onImport
+        evidence:
+          type: direct-call
+          locations:
+            - app/plan/[planId]/index.tsx:48
+            - src/lib/video.ts:66
+            - src/lib/video.ts:69
+        risk: 计划详情页导入参考视频仍调用 pickVideoFromLibrary，但该函数现在统一走 launchLibrary，额外传 preferredAssetRepresentationMode=current 与 shouldDownloadFromNetwork=true。iCloud 视频的下载路径和选择器行为可能变化，参考视频导入可能变慢或触发不同的系统相册流程。
+        confidence: medium
+        suggested_test: 打开一个已有计划，分别从本机相册和 iCloud 视频导入一条参考视频，确认仍能命名、时长不为空、可播放，且文件复制到 references 目录。
+      - id: TRACE-002
+        severity: low
+        changed_symbol: addMaterial
+        affected_module: src/store/index.ts
+        impact_path:
+          - addMaterial
+          - addMaterials
+          - storeCapture
+        evidence:
+          type: contract
+          locations:
+            - src/store/index.ts:237
+            - src/store/index.ts:246
+            - src/lib/camera.ts:26
+        risk: 公开 store action addMaterial 的实现改为调用 addMaterials，复制失败时不再抛出，而是返回 null；addMaterials 会吞掉 storeCapture 的异常并计入 failed。当前仓内除测试外没有调用方，但若后续代码依赖 addMaterial 的 reject 行为，会出现「失败但静默」。
+        confidence: high
+        suggested_test: 在 store 单测中让 storeCapture 抛错，确认 addMaterial 返回 null 且不写入 Material；再确认拍摄页改用 addMaterials 后能提示失败数量。
+    suggested_regressions:
+      - 计划详情页从本机相册和 iCloud 各导入一条参考视频，确认命名、时长与播放正常。
+      - 拍摄页点「从相册中选取」取消，确认不写入空素材。
+      - 拍摄页点「去拍摄」取消，确认不写入空素材且参考视频恢复播放。
+      - 已有素材的镜头执行归档导出，确认 zip 内视频仍为原字节。
+    residual_risks:
+      - iOS 原生模块未编译，Swift 运行时行为未验证。
+      - Android OEM 相机对 EXTRA_OUTPUT 的兼容性未在真机验证。
+      - 4K60 批量导入的存储与耗时未实测。
+  decision:
+    action: accept_risk
+    decided_by: human
+    decided_at: 2026-12-07T12:38:03.521Z
+    reason: 两条均为低风险：参考视频导入参数变化可由回归覆盖，addMaterial 当前无生产调用方；用户选择接受剩余风险并进入普通 Review。
+review:
+  result: pass
+  reviewed_at: 2026-12-07T20:40:00+08:00
+  acceptance_results:
+    - id: dual-entry-buttons
+      result: pass
+      evidence: screens.rtest 断言拍摄页同时出现「去拍摄」「从相册中选取」，旧「打开相机」为 null。
+    - id: android-auto-import
+      result: pass
+      evidence: capture-kit Android 使用 ACTION_VIDEO_CAPTURE + FileProvider；WSL 构建成功；真机回传按用户豁免记为未验。
+    - id: ios-4k60-priority
+      result: pass
+      evidence: CaptureFormatCatalog 按 2160p60→2160p30→1080p60→1080p30 排序；D7 只在格式不支持时关闭 HDR/防抖。
+    - id: ios-auto-import
+      result: pass
+      evidence: app/capture.tsx onRecordingFinished 调 addMaterials 后 router.back；临时文件 finally 清理。
+    - id: multi-select-10
+      result: pass
+      evidence: originalImport.test 与 videoMultiSelect.test 锁定 allowsMultipleSelection/selectionLimit 10/orderedSelection。
+    - id: ios-recording-defaults
+      result: pass
+      evidence: CaptureSessionController 设置 HEVC、preferredVideoStabilizationMode=.auto、自动 HDR、竖屏、前置仅预览镜像。
+    - id: ios-app-only
+      result: pass
+      evidence: 录制输出只写 temporaryDirectory，导入后删除；没有 Photos 写入代码。
+    - id: ios-permissions
+      result: pass
+      evidence: capture.tsx requestCapturePermissions 失败时显示「去设置」；capture.rtest 覆盖权限被拒渲染。
+    - id: existing-behavior
+      result: pass
+      evidence: vitest 101 条与 jest 31 条通过；参考播放器数量、素材操作、导出未改。
+    - id: old-entry-removed
+      result: pass
+      evidence: grep openSystemCamera/shootOpenCameraLabel/shootImportLabel 无结果；shoot 页只保留两个新入口。
+  core_checks:
+    - id: scope
+      result: pass
+      evidence: 业务改动集中在拍摄页、capture-kit、capture/video/store 契约与测试；另有上一轮未提交的命名卡改动，不计入本 Spec。
+    - id: logic
+      result: pass
+      evidence: Android 输出失败删除半截文件；iOS 录制完成先入库再返回；取消不写素材。
+    - id: errors
+      result: pass
+      evidence: CaptureError code 映射到中文提示；权限拒绝与空输出均有 Alert；部分导入提示成功/失败数量。
+    - id: contract
+      result: pass
+      evidence: Material/Shot 字段未改；addMaterial 保留但改为批量分支，trace 已接受风险。
+    - id: security
+      result: pass
+      evidence: FileProvider 仅暴露 cache/capture；未新增日志或敏感数据输出。
+    - id: performance
+      result: pass
+      evidence: addMaterials 逐条复制避免并发 IO；相机页用原生预览，不新增 expo-video 播放器；tilt 10Hz。
+    - id: tests
+      result: pass
+      evidence: typecheck、eslint、vitest 101、jest 31、WSL Android build 均通过；iOS/真机项按 waiver 记录。
+    - id: noise
+      result: pass
+      evidence: diff 无 console.log/debugger；未使用临时脚本；CapturePreview 死导出已删除。
+    - id: encoding
+      result: pass
+      evidence: 中文文案在 diff 中可读，无 ??? 或 Mojibake。
+    - id: global-css
+      result: not_applicable
+      evidence: 未改全局 CSS、reset、theme token 或公共组件样式。
+    - id: lessons
+      result: pass
+      evidence: 工程笔记逐项记录 LESSON-2026-12-07 与 LESSON-2026-12-02 的 checklist；旧规则已按人工批准改写。
+  quality_skill_results:
+    - id: typescript-vue-quality
+      result: not_configured
+      evidence: quality profile 未注册 adapter registry；已执行 tsc 与 eslint 作为替代证据。
+  blockers: []
+  residual_risks:
+    - id: ios-build-waiver
+      source: self-test-waiver
+      risk: Swift 未编译，iOS 4K60/权限/入库未在真机验证；用户已接受风险。
+    - id: android-device-waiver
+      source: self-test-waiver
+      risk: Android 系统相机回传、取消与 10 条多选未在真机验证；用户已接受风险。
+    - id: TRACE-001
+      source: trace-review
+      decision: accept_risk
+      risk: 参考视频导入共用 pickVideoFromLibrary，新增 picker 参数可能改变 iCloud 选择流程。
+    - id: TRACE-002
+      source: trace-review
+      decision: accept_risk
+      risk: addMaterial 复制失败不再抛出，当前无生产调用方。
+  architecture_consistency:
+    result: PASS
+    evidence: 架构一致性模式为 default；沿用 storeCapture、expo-image-picker、Expo Module 结构，未引入第二个导航或状态库。
+    divergences: []
+decisions:
+  knowledge:
+    schema_version: document-decision/v1
+    spec_id: FEAT-2026-12-07-dual-capture-entry
+    document_type: engineering
+    action: create
+    reason: 价值评分 11；双端相机方案与批量入库有长期复用价值。
+    target: .ai/knowledge/engineering/FEAT-2026-12-07-dual-capture-entry.yaml
+    sources: []
+    evidence:
+      - .ai/plans/FEAT-2026-12-07-dual-capture-entry.execution.yaml#review
+      - .ai/notes/FEAT-2026-12-07-dual-capture-entry.note.md
+    decided_by: human
+    decided_at: 2026-12-07T20:45:00+08:00
+    override_reason: null
+  lesson:
+    schema_version: document-decision/v1
+    spec_id: FEAT-2026-12-07-dual-capture-entry
+    document_type: lesson
+    action: create
+    reason: 旧 Lesson 只覆盖系统相机手选，本期改为双入口，需要新 checklist。
+    target: .ai/knowledge/lessons/LESSON-2026-12-07-dual-capture-sources.yaml
+    sources:
+      - LESSON-2026-12-07-system-camera-original-footage
+    evidence:
+      - .cursor/rules/native-camera-original-footage.mdc
+      - .ai/plans/FEAT-2026-12-07-dual-capture-entry.execution.yaml#review
+    decided_by: human
+    decided_at: 2026-12-07T20:45:00+08:00
+    override_reason: null
+  lesson_eligibility:
+    eligible: true
+    reason: 根因明确，且能形成 5 条可执行 checklist。
+  document:
+    schema_version: document-decision/v1
+    spec_id: FEAT-2026-12-07-dual-capture-entry
+    document_type: feature
+    action: skip
+    reason: README 已在代码阶段同步拍摄双入口；feature-introduction 留给后续统一整理，避免本期重复改文档。
+    target: null
+    sources: []
+    evidence:
+      - README.md
+    decided_by: session-20261207-dual-capture
+    decided_at: 2026-12-07T20:45:00+08:00
+    override_reason: null
+closure:
+  mode: apply
+  delete: []
+  archive: []
+  excluded_from_commit:
+    - .ai/state/sessions/
+    - .ai/state/leases/
+    - .ai/state/locks/
+    - .ai/state/_active.json
+  status: CLOSURE_READY
+commit_finalize:
+  message: "feat(slate): 拍摄页支持系统相机直拍与相册多选导入"
+  diff_fingerprint: sha256:3bd0212151e790fc87e8f98a5cf8b332ce95d42bd644f8f5e84b83d46c23d1fd
+  included_paths:
+    - .ai/archive/FEAT-2026-12-07-dual-capture-entry/design-rounds/round-1.md
+    - .ai/clarification/FEAT-2026-12-07-dual-capture-entry.context.yaml
+    - .ai/designs/FEAT-2026-12-07-dual-capture-entry/design.md
+    - .ai/designs/FEAT-2026-12-07-dual-capture-entry/design.yaml
+    - .ai/knowledge/engineering/FEAT-2026-12-07-dual-capture-entry.yaml
+    - .ai/knowledge/lessons/LESSON-2026-12-07-dual-capture-sources.yaml
+    - .ai/knowledge/lessons/LESSON-2026-12-07-system-camera-original-footage.yaml
+    - .ai/notes/FEAT-2026-12-07-dual-capture-entry.note.md
+    - .ai/plans/FEAT-2026-12-07-dual-capture-entry.execution.yaml
+    - .ai/specs/FEAT-2026-12-07-dual-capture-entry.yaml
+    - .ai/state/FEAT-2026-12-07-dual-capture-entry.state.json
+    - .cursor/rules/native-camera-original-footage.mdc
+    - README.md
+    - app.json
+    - app/capture.tsx
+    - app/plan/[planId]/reference/[refId].tsx
+    - app/plan/[planId]/shoot/[shotId].tsx
+    - modules/capture-kit/android/build.gradle
+    - modules/capture-kit/android/src/main/AndroidManifest.xml
+    - modules/capture-kit/android/src/main/java/expo/modules/capturekit/CaptureKitModule.kt
+    - modules/capture-kit/android/src/main/res/xml/capture_file_paths.xml
+    - modules/capture-kit/expo-module.config.json
+    - modules/capture-kit/index.ts
+    - modules/capture-kit/ios/CaptureFormatCatalog.swift
+    - modules/capture-kit/ios/CaptureKit.podspec
+    - modules/capture-kit/ios/CaptureKitModule.swift
+    - modules/capture-kit/ios/CapturePreviewView.swift
+    - modules/capture-kit/ios/CaptureSessionController.swift
+    - modules/capture-kit/ios/CaptureTiltMonitor.swift
+    - modules/capture-kit/package.json
+    - package-lock.json
+    - package.json
+    - src/__tests__/capture.rtest.tsx
+    - src/__tests__/screens.rtest.tsx
+    - src/components/ClipNameSheet.tsx
+    - src/components/capture/CaptureFormatSheet.tsx
+    - src/components/capture/CaptureGrid.tsx
+    - src/lib/__tests__/originalImport.test.ts
+    - src/lib/__tests__/permissions.test.ts
+    - src/lib/__tests__/videoMultiSelect.test.ts
+    - src/lib/camera.ts
+    - src/lib/capture.ts
+    - src/lib/originalImport.ts
+    - src/lib/video.ts
+    - src/store/__tests__/store.test.ts
+    - src/store/index.ts
+  excluded_paths:
+    - .ai/state/_active.json
+    - .ai/state/sessions/
+    - .ai/state/leases/
+    - .ai/state/locks/
+  status: valid

@@ -1,5 +1,6 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { File } from 'expo-file-system';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LoopVideo, type LoopVideoHandle } from '../../../../src/components/LoopVideo';
@@ -8,12 +9,12 @@ import { ScreenShell } from '../../../../src/components/ScreenShell';
 import { SectionHeader } from '../../../../src/components/SectionHeader';
 import { TagChip } from '../../../../src/components/TagChip';
 import { Teleprompter } from '../../../../src/components/Teleprompter';
+import { CAPTURE_ENTRY_LABELS } from '../../../../src/lib/originalImport';
 import { formatDuration } from '../../../../src/domain/format';
 import { planShots } from '../../../../src/domain/shot';
-import { openSystemCamera } from '../../../../src/lib/camera';
-import { shootImportLabel, shootOpenCameraLabel } from '../../../../src/lib/originalImport';
+import { CAPTURE_ERROR_MESSAGES, recordWithSystemCamera, toCaptureError } from '../../../../src/lib/capture';
 import { handlePermissionError } from '../../../../src/lib/permission-alert';
-import { pickVideoFromLibrary } from '../../../../src/lib/video';
+import { pickVideosFromLibrary } from '../../../../src/lib/video';
 import { useStore } from '../../../../src/store';
 import { colors, fontSize, radius, space } from '../../../../src/theme/design';
 
@@ -31,7 +32,7 @@ export default function ShootScreen() {
   const shotId = params.shotId;
 
   const db = useStore((state) => state.db);
-  const addMaterial = useStore((state) => state.addMaterial);
+  const addMaterials = useStore((state) => state.addMaterials);
   const toggleFavorite = useStore((state) => state.toggleFavorite);
   const deleteMaterial = useStore((state) => state.deleteMaterial);
   const updateShot = useStore((state) => state.updateShot);
@@ -47,6 +48,7 @@ export default function ShootScreen() {
   const reference = shot ? db.references.find((r) => r.id === shot.referenceId) : undefined;
 
   const playerRef = useRef<LoopVideoHandle>(null);
+  const resumeOnReturn = useRef(false);
   const [playing, setPlaying] = useState(true);
   const [importing, setImporting] = useState(false);
   const [openingCamera, setOpeningCamera] = useState(false);
@@ -89,6 +91,15 @@ export default function ShootScreen() {
     setPlaying((value) => !value);
   };
 
+  useFocusEffect(
+    useCallback(() => {
+      if (!resumeOnReturn.current) return;
+      resumeOnReturn.current = false;
+      playerRef.current?.play();
+      setPlaying(true);
+    }, [setPlaying]),
+  );
+
   if (!plan || !shot || !reference) {
     return (
       <ScreenShell title="拍摄" back>
@@ -101,31 +112,64 @@ export default function ShootScreen() {
 
   const onOpenCamera = async () => {
     if (openingCamera || importing) return;
-    if (shootOpenCameraLabel(Platform.OS) === null) return;
-    setOpeningCamera(true);
     playerRef.current?.pause();
     setPlaying(false);
+
+    if (Platform.OS === 'ios') {
+      resumeOnReturn.current = true;
+      router.push({ pathname: '/capture', params: { planId: plan.id, shotId: shot.id } });
+      return;
+    }
+
+    setOpeningCamera(true);
     try {
-      await openSystemCamera();
+      const video = await recordWithSystemCamera();
+      if (!video) return;
+      try {
+        const result = await addMaterials(shot.id, [{ ...video, sizeBytes: video.fileSize }]);
+        if (result.added.length === 0) {
+          Alert.alert('拍摄失败', '这段视频没有存进当前镜头，请重试');
+        }
+      } finally {
+        try {
+          const temp = new File(video.uri);
+          if (temp.exists) temp.delete();
+        } catch {
+          // 临时文件清理失败不阻断入库
+        }
+      }
     } catch (error) {
-      Alert.alert('无法打开相机', error instanceof Error ? error.message : '请手动打开系统相机，拍完后再导入原片');
+      const mapped = toCaptureError(error);
+      Alert.alert('拍摄失败', CAPTURE_ERROR_MESSAGES[mapped.code] ?? mapped.message);
     } finally {
       setOpeningCamera(false);
+      if (!resumeOnReturn.current) {
+        playerRef.current?.play();
+        setPlaying(true);
+      }
     }
   };
 
   const onImportOriginal = async () => {
-    if (importing) return;
+    if (importing || openingCamera) return;
     setImporting(true);
     playerRef.current?.pause();
     setPlaying(false);
     try {
-      const picked = await pickVideoFromLibrary();
-      if (!picked) return;
-      await addMaterial(shot.id, { ...picked, sizeBytes: picked.fileSize ?? 0 });
+      const picked = await pickVideosFromLibrary();
+      if (!picked.length) return;
+      const result = await addMaterials(
+        shot.id,
+        picked.map((item) => ({ ...item, sizeBytes: item.fileSize ?? 0 })),
+      );
+      if (result.added.length === 0) {
+        Alert.alert('导入失败', '这些视频没有存进当前镜头，请重试');
+      } else if (result.failed > 0) {
+        Alert.alert('部分导入成功', `成功 ${result.added.length} 条，失败 ${result.failed} 条`);
+      }
     } catch (error) {
       if (!handlePermissionError(error)) {
-        Alert.alert('导入失败', error instanceof Error ? error.message : '无法保存这段原片，请重试');
+        Alert.alert('导入失败', error instanceof Error ? error.message : '无法保存这些原片，请重试');
       }
     } finally {
       setImporting(false);
@@ -287,30 +331,31 @@ export default function ShootScreen() {
           </Pressable>
         )}
 
-        <View style={styles.recordWrap}>
-          {shootOpenCameraLabel(Platform.OS) ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="打开相机"
-              accessibilityState={{ busy: openingCamera }}
-              onPress={onOpenCamera}
-              style={({ pressed }) => [styles.openCameraBtn, pressed && { opacity: 0.85 }]}
-            >
-              <Text style={styles.openCameraText}>{openingCamera ? '正在打开…' : '打开相机'}</Text>
-            </Pressable>
-          ) : null}
+        <View style={styles.captureButtons}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={shootImportLabel()}
-            accessibilityState={{ busy: importing }}
-            onPress={onImportOriginal}
-            style={({ pressed }) => [styles.recordRing, pressed && { opacity: 0.85 }]}
+            accessibilityLabel={CAPTURE_ENTRY_LABELS.shoot}
+            accessibilityState={{ busy: openingCamera }}
+            disabled={openingCamera || importing}
+            onPress={() => void onOpenCamera()}
+            style={({ pressed }) => [styles.captureBtn, styles.shootBtn, pressed && { opacity: 0.85 }]}
           >
-            <View style={styles.recordInner}>
-              <Text style={styles.recordGlyph}>◉</Text>
-            </View>
+            <Text style={styles.shootBtnText} numberOfLines={1}>
+              {openingCamera ? '正在打开…' : CAPTURE_ENTRY_LABELS.shoot}
+            </Text>
           </Pressable>
-          <Text style={styles.recordLabel}>{importing ? '导入中…' : shootImportLabel()}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={CAPTURE_ENTRY_LABELS.album}
+            accessibilityState={{ busy: importing }}
+            disabled={importing || openingCamera}
+            onPress={() => void onImportOriginal()}
+            style={({ pressed }) => [styles.captureBtn, styles.albumBtn, pressed && { opacity: 0.85 }]}
+          >
+            <Text style={styles.albumBtnText} numberOfLines={1}>
+              {importing ? '导入中…' : CAPTURE_ENTRY_LABELS.album}
+            </Text>
+          </Pressable>
         </View>
 
         {cleared ? <View style={styles.sideBtn} /> : (
@@ -342,7 +387,7 @@ export default function ShootScreen() {
             <SectionHeader title={`该镜头素材 ${materials.length}`} actionLabel="按时间排序" />
             <ScrollView style={styles.sheetList} showsVerticalScrollIndicator={false}>
               {materials.length === 0 ? (
-                <Text style={styles.emptyHint}>还没有素材。先用系统相机拍摄，再点下方按钮从相册导入原片。</Text>
+                <Text style={styles.emptyHint}>还没有素材。点「去拍摄」录一条，或点「从相册中选取」一次导入多条。</Text>
               ) : (
                 materials.map((material, index) => (
                   <MaterialRow
@@ -472,36 +517,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  sideBtn: { alignItems: 'center', gap: 4, width: 64 },
+  sideBtn: { alignItems: 'center', gap: 4, width: 48 },
   sideGlyph: { color: colors.white, fontSize: 20 },
   sideLabel: { color: colors.textSecondary, fontSize: fontSize.xs },
-  recordWrap: { alignItems: 'center', gap: space.sm },
-  recordRing: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-    borderWidth: 3,
-    borderColor: 'rgba(255,107,74,0.35)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  recordInner: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  recordGlyph: { color: colors.onAccent, fontSize: 22 },
-  recordLabel: { color: colors.textSecondary, fontSize: fontSize.xs, textAlign: 'center', maxWidth: 168 },
-  openCameraBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radius.pill,
-    backgroundColor: colors.overlay,
-  },
-  openCameraText: { color: colors.white, fontSize: fontSize.xs, fontWeight: '600' },
+  captureButtons: { flex: 1, flexDirection: 'row', gap: space.sm, paddingHorizontal: space.sm },
+  captureBtn: { flex: 1, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  shootBtn: { backgroundColor: colors.accent },
+  shootBtnText: { color: colors.onAccent, fontSize: fontSize.body, fontWeight: '700' },
+  albumBtn: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  albumBtnText: { color: colors.textPrimary, fontSize: fontSize.body, fontWeight: '600' },
   swipeHint: { zIndex: 2, position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   swipeHintText: { color: colors.textSecondary, fontSize: fontSize.xs },
   sheetWrap: { zIndex: 3, position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, justifyContent: 'flex-end' },

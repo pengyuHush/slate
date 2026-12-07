@@ -1,0 +1,52 @@
+spec_id: FEAT-2026-12-07-dual-capture-entry
+version: 0.2.0
+status: DESIGN_APPROVED
+design_doc: .ai/designs/FEAT-2026-12-07-dual-capture-entry/design.md
+created_at: 2026-12-07T20:12:00+08:00
+updated_at: 2026-12-07T20:11:19+08:00
+author: session-20261207-dual-capture
+approval:
+  decision: APPROVED
+  approver: human
+  approved_at: 2026-12-07T20:11:19+08:00
+  comment: 用户在方案审批选择 APPROVE，进入 Planner。
+requirements_ref:
+  spec: .ai/specs/FEAT-2026-12-07-dual-capture-entry.yaml
+  clarification: .ai/clarification/FEAT-2026-12-07-dual-capture-entry.context.yaml
+rounds:
+  - round: 1
+    path: .ai/archive/FEAT-2026-12-07-dual-capture-entry/design-rounds/round-1.md
+    status: converged
+key_decisions:
+  - id: D1
+    decision: iOS 新建 Expo Module，AVFoundation 原生预览 View + RN 覆盖层
+    rationale: expo-camera 无法稳定指定 4K60 / activeFormat / HDR，原生全屏 UI 又与现有设计割裂
+  - id: D2
+    decision: Android 新建原生模块，ACTION_VIDEO_CAPTURE + FileProvider + startActivityForResult
+    rationale: expo-intent-launcher 的 extra 不能传 Uri，无法可靠设置 EXTRA_OUTPUT
+  - id: D3
+    decision: 相机 UI 用原生预览 + RN 控件，参数面板留在 RN
+    rationale: 复用 design token，原生只负责无法桥接的硬件能力
+  - id: D4
+    decision: 相册多选用 expo-image-picker 多选模式，最多 10 条，orderedSelection
+    rationale: 现成系统选择器，Passthrough 保持原字节
+  - id: D5
+    decision: 新增 addMaterials 批量入库，先复制后单次 commit
+    rationale: 避免逐条 commit 的列表闪动和中间态，失败可统计
+  - id: D6
+    decision: 4K60 → 4K30 → 1080p60 → 1080p30 自动降档，界面显示实际档
+    rationale: 不同机型 activeFormat 支持不同，不能假设都能 4K60
+  - id: D7
+    decision: 4K60 绝对优先；HDR / 防抖按格式能力降级，不降帧率；录像跟随系统默认（HEVC、录音），锁竖屏，前置仅预览镜像；不设录制时长上限
+    rationale: 评审明确 4K60 是绝对优先，目标是最接近原生相机的 4K60 观感
+open_issues:
+  - iOS 4K60 下 HDR / 防抖的实际生效组合需要在真机验证并记录
+  - Android FileProvider 在小米 / 华为 / 三星上的兼容性
+  - 4K60 批量导入的剩余空间检查阈值
+resolved_issues:
+  - iOS 相机 UI 形态：原生预览 + RN 覆盖层
+  - Android 输出：FileProvider + EXTRA_OUTPUT
+  - 4K60 绝对优先，HDR / 防抖不降帧率
+  - 多选部分失败保留成功项并提示
+  - 录制不设最长时长
+spec_synced: true

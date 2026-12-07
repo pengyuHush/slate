@@ -1,0 +1,91 @@
+{
+  "schema_version": "spec-state/v2",
+  "spec_id": "FEAT-2026-12-07-dual-capture-entry",
+  "current_state": "READY_TO_COMMIT",
+  "revision": 15,
+  "updated_by_session": "session-20261207-dual-capture",
+  "updated_at": "2026-12-07T12:44:48.179Z",
+  "history": [
+    {
+      "event": "SPEC_CREATED",
+      "actor": "session-20261207-dual-capture",
+      "at": "2026-12-07T11:59:35.990Z",
+      "difficulty": "complex"
+    },
+    {
+      "event": "SPEC_SUBMITTED_FOR_CLARIFICATION",
+      "actor": "session-20261207-dual-capture",
+      "at": "2026-12-07T11:59:41.866Z"
+    },
+    {
+      "event": "CLARIFICATION_COMPLETED",
+      "actor": "session-20261207-dual-capture",
+      "at": "2026-12-07T12:06:12.875Z"
+    },
+    {
+      "event": "DESIGN_WRITTEN",
+      "actor": "session-20261207-dual-capture",
+      "at": "2026-12-07T12:07:53.811Z"
+    },
+    {
+      "event": "DESIGN_SUBMITTED_FOR_REVIEW",
+      "actor": "session-20261207-dual-capture",
+      "at": "2026-12-07T12:08:00.199Z"
+    },
+    {
+      "event": "DESIGN_APPROVED",
+      "actor": "session-20261207-dual-capture",
+      "at": "2026-12-07T12:11:29.089Z"
+    },
+    {
+      "event": "PLAN_WRITTEN",
+      "actor": "session-20261207-dual-capture",
+      "at": "2026-12-07T12:12:14.177Z"
+    },
+    {
+      "event": "PLAN_APPROVED",
+      "actor": "session-20261207-dual-capture",
+      "at": "2026-12-07T12:13:03.211Z"
+    },
+    {
+      "event": "CODE_STARTED",
+      "actor": "session-20261207-dual-capture",
+      "at": "2026-12-07T12:13:12.413Z"
+    },
+    {
+      "event": "SELF_TEST_PASS_WITH_WAIVER",
+      "actor": "session-20261207-dual-capture",
+      "at": "2026-12-07T12:35:11.369Z"
+    },
+    {
+      "event": "REVIEW_PASSED",
+      "actor": "session-20261207-dual-capture",
+      "at": "2026-12-07T12:38:44.084Z"
+    },
+    {
+      "event": "KNOWLEDGE_EXTRACTED",
+      "actor": "session-20261207-dual-capture",
+      "at": "2026-12-07T12:44:24.390Z"
+    },
+    {
+      "event": "LESSON_LEARNED",
+      "actor": "session-20261207-dual-capture",
+      "at": "2026-12-07T12:44:24.694Z"
+    },
+    {
+      "event": "DOC_UPDATED",
+      "actor": "session-20261207-dual-capture",
+      "at": "2026-12-07T12:44:25.000Z"
+    },
+    {
+      "event": "CLOSURE_READY",
+      "actor": "session-20261207-dual-capture",
+      "at": "2026-12-07T12:44:47.856Z"
+    },
+    {
+      "event": "READY_TO_COMMIT",
+      "actor": "session-20261207-dual-capture",
+      "at": "2026-12-07T12:44:48.179Z"
+    }
+  ]
+}
