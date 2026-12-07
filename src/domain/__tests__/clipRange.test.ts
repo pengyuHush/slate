@@ -2,14 +2,18 @@ import { describe, expect, it } from 'vitest';
 import {
   canResumePlayback,
   checkRange,
-  MIN_CLIP_MS,
   moveTrimEdge,
+  NOMINAL_FRAME_MS,
   scrubMsFromPageX,
+  snapUnit,
+  stepFrame,
   nextClipOrdinal,
   playbackAfterNaming,
   reachedEnd,
   resolveCutRange,
+  spanRange,
 } from '../clip';
+import { formatFrameClock } from '../format';
 import type { Clip } from '../types';
 
 const clip = (id: string, referenceId: string): Clip => ({
@@ -23,16 +27,22 @@ const clip = (id: string, referenceId: string): Clip => ({
 });
 
 describe('resolveCutRange', () => {
-  it('标记过起点时用起点', () => {
-    expect(resolveCutRange(20000, 12000, 0)).toEqual({ startMs: 12000, endMs: 20000 });
+  it('标记过起点时只用这次起点', () => {
+    expect(resolveCutRange(20000, 12000)).toEqual({ startMs: 12000, endMs: 20000 });
   });
 
-  it('没标记起点时回退到上一次截取终点', () => {
-    expect(resolveCutRange(9000, null, 4000)).toEqual({ startMs: 4000, endMs: 9000 });
+  it('没标记起点时从 0 开始，不沿用上一段终点', () => {
+    expect(resolveCutRange(9000, null)).toEqual({ startMs: 0, endMs: 9000 });
+  });
+});
+
+describe('spanRange', () => {
+  it('起点晚于终点时仍覆盖两点之间的画面', () => {
+    expect(spanRange({ startMs: 20000, endMs: 12000 })).toEqual({ startMs: 12000, endMs: 20000 });
   });
 
-  it('首个镜头从 0 开始', () => {
-    expect(resolveCutRange(5000, null, 0)).toEqual({ startMs: 0, endMs: 5000 });
+  it('两点落在同一帧时区间长度为 0', () => {
+    expect(spanRange({ startMs: 12000.4, endMs: 12000 })).toEqual({ startMs: 12000, endMs: 12000 });
   });
 });
 
@@ -41,8 +51,15 @@ describe('checkRange', () => {
     expect(checkRange({ startMs: 1000, endMs: 5000 }, 84000)).toMatchObject({ ok: true, durationMs: 4000 });
   });
 
-  it('低于最小时长被拒', () => {
-    expect(checkRange({ startMs: 0, endMs: MIN_CLIP_MS - 1 }, 84000)).toMatchObject({ ok: false, problem: 'too-short' });
+  it('低于一帧被拒', () => {
+    expect(checkRange({ startMs: 0, endMs: NOMINAL_FRAME_MS - 1 }, 84000)).toMatchObject({ ok: false, problem: 'too-short' });
+  });
+
+  it('刚好一帧可以通过', () => {
+    expect(checkRange({ startMs: 1000, endMs: 1000 + NOMINAL_FRAME_MS }, 84000)).toMatchObject({
+      ok: true,
+      durationMs: NOMINAL_FRAME_MS,
+    });
   });
 
   it('起止倒置被拒', () => {
@@ -84,8 +101,12 @@ describe('scrubMsFromPageX', () => {
 describe('moveTrimEdge', () => {
   const range = { startMs: 12000, endMs: 20000 };
 
-  it('拖起点时停在终点前 0.8 秒', () => {
-    expect(moveTrimEdge(range, 'start', 19900, 84000)).toEqual({ startMs: 19200, endMs: 20000 });
+  it('拖起点可以落到和终点同一帧，终点不动', () => {
+    expect(moveTrimEdge(range, 'start', 20000, 84000)).toEqual({ startMs: 20000, endMs: 20000 });
+  });
+
+  it('拖起点可以越过终点，终点不动', () => {
+    expect(moveTrimEdge(range, 'start', 30000, 84000)).toEqual({ startMs: 30000, endMs: 20000 });
   });
 
   it('拖起点可以提前，终点不动', () => {
@@ -96,8 +117,32 @@ describe('moveTrimEdge', () => {
     expect(moveTrimEdge(range, 'end', 90000, 84000)).toEqual({ startMs: 12000, endMs: 84000 });
   });
 
-  it('拖终点不能把区间收得短于 0.8 秒', () => {
-    expect(moveTrimEdge(range, 'end', 12100, 84000)).toEqual({ startMs: 12000, endMs: 12800 });
+  it('拖终点可以落到和起点同一帧，起点不动', () => {
+    expect(moveTrimEdge(range, 'end', 12000, 84000)).toEqual({ startMs: 12000, endMs: 12000 });
+  });
+});
+
+describe('stepFrame', () => {
+  it('向后一帧，到视频末尾时夹住', () => {
+    expect(stepFrame(1000, 1, 84000)).toBe(1033);
+    expect(stepFrame(83990, 1, 84000)).toBe(84000);
+  });
+
+  it('向前一帧，到开头时夹住', () => {
+    expect(stepFrame(10, -1, 84000)).toBe(0);
+  });
+});
+
+describe('snapUnit', () => {
+  it('慢拖按帧，快拖按秒', () => {
+    expect(snapUnit(12000, 100)).toBe(NOMINAL_FRAME_MS);
+    expect(snapUnit(12000, 800)).toBe(1000);
+  });
+});
+
+describe('formatFrameClock', () => {
+  it('秒内第 8 帧显示为 00:12:08', () => {
+    expect(formatFrameClock(12000 + 8 * NOMINAL_FRAME_MS)).toBe('00:12:08');
   });
 });
 

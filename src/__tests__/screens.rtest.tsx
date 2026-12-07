@@ -200,7 +200,8 @@ describe('参考视频拆解', () => {
     const view = await render(<ReferenceScreen />);
     expect(view.getByText('已拆出 1 个镜头')).toBeTruthy();
     expect(view.getByText(/开场 · 切菜特写/)).toBeTruthy();
-    expect(view.getByText(/标记起点/)).toBeTruthy();
+    expect(view.getByText(/设为入点/)).toBeTruthy();
+    expect(view.getByText(/设为出点/)).toBeTruthy();
     expect(view.getByLabelText('查看已拆解列表')).toBeTruthy();
     expect(view.queryByLabelText('截点预览')).toBeNull();
   });

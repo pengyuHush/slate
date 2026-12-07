@@ -3,15 +3,17 @@ schema_version: kdd-knowledge/v1
 id: FEATURE-2026-12-01-shooting-plan-assistant
 title: 成片 Slate 拍摄计划助手
 document_type: feature
-summary: 单机拍摄计划助手。导入参考视频后拆成参考镜头，命名卡里拖起止点，预览为居中 9:16；进度按屏幕坐标计算，避免向后拖时跳回开头。
+summary: 单机拍摄计划助手。导入参考视频后用固定播放头的胶片条拆镜头，最短一帧。命名卡用缩略图微调，不再开第二路播放器。
 repos:
   - slate
 modules:
   - app/plan/[planId]/reference/[refId].tsx
-  - src/components/ClipTrimControls.tsx
+  - src/components/Filmstrip.tsx
+  - src/components/ClipNameSheet.tsx
 symbols:
-  - src/domain/clip.ts#scrubMsFromPageX
-  - src/domain/clip.ts#playbackAfterNaming
+  - src/domain/clip.ts#spanRange
+  - src/domain/clip.ts#checkRange
+  - src/components/Filmstrip.tsx#Filmstrip
 contracts:
   - 参考镜头仍是源视频上的 startMs/endMs，不重新编码
 tags:
@@ -23,16 +25,17 @@ valid_until: null
 supersedes: []
 refs:
   - .ai/specs/BUG-2026-12-02-trim-end-scrub-flicker.yaml
-  - .ai/knowledge/engineering/BUG-2026-12-02-trim-end-scrub-flicker.yaml
+  - .ai/specs/FEAT-2026-12-07-frame-accurate-reference-cut.yaml
 evidence:
-  - npx vitest run src/domain/__tests__/clipRange.test.ts 18 passed
-content_hash: sha256:d04943db7cba9c039ae89b21d7aeb3e6785c9780b70738294d09a8e6f29a586f
+  - npx vitest run src/domain/__tests__/clipRange.test.ts 与 store.test.ts：45 passed
+  - Review result pass。TRACE-001 与 TRACE-002 已接受：一帧镜头按秒显示为 00:00，拍摄页可能反复跳回入点。
+content_hash: sha256:62786098a552fc3af4d61ed160038c03333cec3f587e1cd9b8232038c29ef5ea
 scope: single-repo
 ---
 
 # 成片 · Slate 拍摄计划助手
 
-> 功能技术说明。Spec：`FEAT-2026-12-01-shooting-plan-assistant`。更新于 2026-12-02，关联 BUG-2026-12-02-trim-end-scrub-flicker。该知识仍是 draft，尚未进入目标分支。
+> 功能技术说明。更新于 2026-12-07，关联 FEAT-2026-12-07-frame-accurate-reference-cut。该知识仍是 draft，尚未进入目标分支。
 
 ## 业务目标
 
@@ -50,7 +53,7 @@ scope: single-repo
 | `/(tabs)/me` | `app/(tabs)/me.tsx` | 存储占用、标签管理、导出入口 |
 | `/plan/new` | `app/plan/new.tsx` | 新建 / 编辑计划 |
 | `/plan/[planId]` | `app/plan/[planId]/index.tsx` | 计划详情：统计、参考视频、镜头清单 |
-| `/plan/[planId]/reference/[refId]` | 同名文件 | 参考视频拆解：播放、时间轴、标记起点、截取、命名/编辑镜头 |
+| `/plan/[planId]/reference/[refId]` | 同名文件 | 参考视频拆解：胶片条设入点/出点、命名；编辑只改名称和标签 |
 | `/plan/[planId]/select-clips` | 同名文件 | 多选参考镜头并汇总进计划 |
 | `/plan/[planId]/shoot/[shotId]` | 同名文件 | 拍摄执行：循环参考、系统相机、素材列表、小窗提词 |
 | `/plan/[planId]/archive` | 同名文件 | 归档与导出 |
@@ -61,12 +64,8 @@ scope: single-repo
 1. **建计划**：`store.createPlan` → `db.plans` 头部插入 → 首页 Hero/列表读 `planStats`。
 2. **导入参考视频**：`lib/video.pickVideoFromLibrary` 取相册视频 → `importReferenceFile` 复制到
    `Documents/Slate/plans/<planId>/references/<refId>.<ext>` → 入库。
-3. **拆参考镜头**：`LoopVideo` 播放（`loopRange=false`），点「标记起点」记录 `markStartMs`，
-   点「截取此刻」用 `resolveCutRange` 算区间 → `checkRange` 校验（≥800ms 且不越界）后主视频暂停。
-   新建命名卡可拖起止点。拖动时间用 `scrubMsFromPageX`（pageX 减去轨道窗口坐标），圆点不拦截触摸，避免向后拖时跳回开头。
-   截点预览是另一个暂停的 `LoopVideo`，居中 9:16、高度 220，只显示正在拖的一端 → 命名+标签 → `store.createClip`。
-   保存后从本次终点继续播放；取消则保持暂停。区间是**元数据**，不裁剪视频。
-   更新于 2026-12-02，关联 BUG-2026-12-02-trim-end-scrub-flicker。
+3. **拆参考镜头**：拆解页只有一路 `LoopVideo`。胶片条播放头固定，滑动按 pageX 差值改时间。分别设入点和出点，保存时 `spanRange` 再 `checkRange`（最短 33 毫秒，且不越界）。命名卡复用胶片条，当前帧是缩略图，不创建第二路播放器。保存后从出点继续播放，下一段入点不自动接上。编辑已保存镜头只改名称和标签。区间是**元数据**，不裁剪视频。
+   更新于 2026-12-07，关联 FEAT-2026-12-07-frame-accurate-reference-cut。
 4. **汇总镜头**：`select-clips` 多选 → `store.promoteClips` 按 `nextShotIndex` 生成连续 `Shot.index`。
 5. **拍摄**：`shoot/[shotId]` 用 `LoopVideo(startMs,endMs)` 循环参考 → `lib/camera.captureVideo`
    调系统相机 → `storeCapture` 复制到 `shots/<shotId>/<时间戳>.mp4` → `store.addMaterial` 置顶。

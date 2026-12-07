@@ -1,0 +1,96 @@
+id: FEAT-2026-12-07-frame-accurate-reference-cut
+version:
+  current: 0.1.0
+  target: 0.1.0
+  bump: none
+  source: package.json
+title: 拆解参考视频时能对准某一帧再截取
+type: feature
+priority: P1
+status: READY_TO_COMMIT
+tags:
+  - clip-extraction
+  - reference-video
+  - timeline
+  - LoopVideo
+  - ClipTrimControls
+reporter: wupen
+created: 2026-12-07
+difficulty:
+  level: complex
+  decided_by: human
+  reason: 截取主交互要从点按播放进度改成可缩放胶片条和逐帧入出点，涉及手势、帧预览和播放器缓冲，需要澄清边界后再做方案。
+description: |
+  ## 背景
+
+  参考视频拆解页目前靠播放中点「标记起点」和「截取此刻」决定区间，再用整段滑杆微调。
+  播放中点击受反应时间影响，整段滑杆把长视频压进屏幕宽度，无法对准某一帧。
+  父规格 FEAT-2026-12-02-clip-cut-pause-and-precise-trim 已是 READY_TO_COMMIT，不回退。本规格只承接这次更精确的截取交互。
+
+  ## 目标
+
+  在拆解参考视频时，用户可以先找到画面，再在暂停状态下把入点和出点定到某一帧。
+  已确认的交互（对话中用户要求实现该方案）：
+
+  1. 播放头固定，左右滑动的是胶片条。
+  2. 暂停后分别设置入点和出点。入点和出点各自独立，不同镜头可以覆盖同一帧。
+  3. 捏合放大胶片条后，可以按帧对准。
+  4. 放大后提供上一帧 / 下一帧。慢拖按帧移动，快拖按更大步长移动。
+  5. 拖动入点或出点时，正在定的那一帧显示在手指上方。
+  6. 时间显示到帧，例如 00:12:08。
+
+  镜头仍只保存源视频上的起止毫秒，不重新编码，不裁出新文件。
+
+  ## 已确认范围
+
+  - 仓库：slate（D:\slate）
+  - 版本：当前 0.1.0，留在当前版本，不升级
+  - 页面：参考视频拆解页及其截取、命名相关组件
+
+  ## 明确不做
+
+  - 不改拍摄执行、系统相机、归档目录和 zip 导出
+  - 不改标签体系、多选汇总、计划本身
+  - 不引入云同步或账号
+  - 不为胶片条再创建多路视频播放器。帧画面用缩略图。播放器缓冲继续遵守本地播放器堆上限。
+
+  ## 澄清结论
+
+  - 只改新建截取。编辑已保存镜头仍只改名称和标签，不改起止时间。
+  - 最短时长改为一帧。短于一帧的区间不能保存。
+  - 保存后从出点继续播放。下一段的入点不自动接上这次的出点。
+  - 新建镜头的命名卡里可以继续把入点和出点调到某一帧。预览用缩略图，不新增视频播放器。
+  - 详见 .ai/clarification/FEAT-2026-12-07-frame-accurate-reference-cut.context.yaml。
+acceptance_criteria:
+  - 在参考视频拆解页，用户滑动胶片条时播放头保持不动，画面跟着胶片条上的帧变化。
+  - 暂停后可以分别设置入点和出点，两段镜头的区间可以覆盖同一帧。
+  - 捏合可以放大胶片条；放大后可以用上一帧 / 下一帧把入点或出点移动一帧。
+  - 拖动入点或出点时，手指上方显示正在定的那一帧。
+  - 入点、出点和当前时间的显示包含帧，而不是只到秒。
+  - 保存后的镜头起止时间与入点和出点一致。保存后从出点继续播放，下一段入点不自动接上。
+  - 短于一帧的区间不能保存；达到一帧可以保存。
+  - 编辑已保存镜头时只能改名称和标签，不能改起止时间。
+  - 新建命名卡里可以继续微调入点和出点，并看到对应帧；此过程不新增视频播放器。
+  - 拍摄、归档、导出行为保持不变。
+related:
+  repos: [slate]
+  parent_spec: FEAT-2026-12-02-clip-cut-pause-and-precise-trim
+target:
+  repo: slate
+  repo_root: D:\slate
+  artifact_root: D:\slate\.ai
+constraints:
+  architecture_consistency:
+    mode: default
+    activated_by: none
+inputs:
+  attachments: []
+  conversation_decisions:
+    - type: feature
+    - title: 拆解参考视频时能对准某一帧再截取
+    - priority: P1
+    - difficulty: complex
+    - repo: slate
+    - version: 0.1.0
+    - bump: none
+    - scope: current-repo

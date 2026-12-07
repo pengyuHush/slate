@@ -184,7 +184,7 @@ describe('store: 参考视频与镜头', () => {
     expect(useStore.getState().db.references[0]?.title).toBe('厨房原片');
   });
 
-  it('createClip 拒绝短于 0.8 秒的区间', () => {
+  it('createClip 拒绝短于一帧的区间', () => {
     seedDb((db) => {
       db.plans.push({ id: 'p1', title: 'P', createdAt: 0, updatedAt: 0 });
       db.references.push({
@@ -199,10 +199,12 @@ describe('store: 参考视频与镜头', () => {
         createdAt: 0,
       });
     });
-    expect(() => useStore.getState().createClip('r1', { startMs: 1000, endMs: 1200, name: 'x', tagId: null })).toThrow(
-      '镜头太短了，至少 0.8 秒',
+    expect(() => useStore.getState().createClip('r1', { startMs: 1000, endMs: 1020, name: 'x', tagId: null })).toThrow(
+      '镜头太短了，至少一帧',
     );
     expect(useStore.getState().db.clips).toHaveLength(0);
+    const id = useStore.getState().createClip('r1', { startMs: 1000, endMs: 1033, name: 'ok', tagId: null });
+    expect(useStore.getState().db.clips.find((clip) => clip.id === id)?.endMs).toBe(1033);
   });
 
   it('createClip 拒绝超出源视频的区间', () => {

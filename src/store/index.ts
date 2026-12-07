@@ -155,7 +155,7 @@ export const useStore = create<StoreState>((set, get) => {
       if (!range.ok) {
         const reason =
           range.problem === 'too-short'
-            ? '镜头太短了，至少 0.8 秒'
+            ? '镜头太短了，至少一帧'
             : range.problem === 'out-of-bounds'
               ? '镜头超出视频范围'
               : '起止时间不合法';

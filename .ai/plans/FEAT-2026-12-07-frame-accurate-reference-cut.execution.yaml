@@ -1,0 +1,719 @@
+schema_version: execution/v1
+spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+version: 0.1.0
+iterations: []
+plan:
+  spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+  version: 0.1.0
+  status: APPROVED
+  approval:
+    approver: human
+    approved_at: 2026-12-07T14:45:00+08:00
+    comment: 用户在计划审批中选择批准并开始编码。
+  test_policy:
+    execution_mode: recommended
+    selected_by: human
+    selected_at: 2026-12-07T06:40:00+08:00
+    categories:
+      lint: auto
+      typecheck: auto
+      unit: auto
+      build: skipped
+      integration: skipped
+      e2e: human_run
+    external_side_effects: always_ask
+    note: 用户选择执行推荐测试。真机堆检查不在自动项里。
+  estimate: 1d
+  cross_boundary: false
+  design_skipped: false
+  affected_repos:
+    - slate
+  affected_modules:
+    - src/domain/clip.ts
+    - src/domain/format.ts
+    - src/domain/__tests__/clipRange.test.ts
+    - src/components/Filmstrip.tsx
+    - src/components/ClipNameSheet.tsx
+    - src/components/Timeline.tsx
+    - src/components/ClipTrimControls.tsx
+    - app/plan/[planId]/reference/[refId].tsx
+    - src/store/index.ts
+    - src/store/__tests__/store.test.ts
+    - src/__tests__/screens.rtest.tsx
+  acceptance_coverage:
+    - 滑动胶片条时播放头不动、画面跟着变：step-2、step-3
+    - 暂停后分别设入点和出点，两段可以覆盖同一帧：step-3
+    - 捏合放大，放大后上一帧/下一帧：step-1、step-2
+    - 拖动时手指上方显示正在定的那一帧：step-2
+    - 时间显示到帧：step-1、step-3
+    - 保存时间与入出点一致，保存后从出点继续播放，下一段不自动接上：step-3
+    - 短于一帧不能保存，一帧可以：step-1、step-4
+    - 编辑已保存镜头只改名称和标签：step-3
+    - 新建命名卡可以继续微调入出点且不新增播放器：step-2、step-3
+    - 拍摄、归档、导出不变：step-3 不改这些模块
+  risk:
+    - 草稿教训 LESSON-2026-12-02-local-player-heap-cap：命名卡若再挂 LoopVideo，本地视频会把 256MB 堆打满。本计划禁止 Filmstrip 和命名卡创建播放器。
+    - 草稿教训 LESSON-2026-12-02-slider-locationx-jumps：胶片条若用 locationX，把手会把时间算偏。必须用 pageX 减轨道窗口坐标。
+    - 33ms 名义帧和素材真实帧率可能不一致。
+    - 缩略图是异步的，快滑时格子会空，主播放器才是定位依据。真机才能看手感。
+  out_of_scope:
+    - 编辑已保存镜头的起止时间
+    - 拍摄执行、归档、zip 导出
+    - 把真实帧率写入参考视频
+    - 重新编码或裁出新视频文件
+  matched_lessons:
+    - LESSON-2026-12-02-local-player-heap-cap
+    - LESSON-2026-12-02-slider-locationx-jumps
+  lesson_scan:
+    paths:
+      - .ai/knowledge/lessons/LESSON-2026-12-02-local-player-heap-cap.yaml
+      - .ai/knowledge/lessons/LESSON-2026-12-02-slider-locationx-jumps.yaml
+      - .ai/knowledge/lessons/LESSON-2026-12-01-delete-cascade-predicate.yaml
+    authority: draft
+    note: 两条截取教训的 authority 仍是 draft，不升成强制门禁；实施和自测仍按设计避开第二路播放器和 locationX。删除级联教训与本计划无关。
+  requirements_ref:
+    asset_manifest: not_applicable
+    dsl_ssot: not_applicable
+    rep_design: not_applicable
+    rep_tasks: not_applicable
+    reason: 本规格没有 inputs.asset_manifest。
+  knowledge_governance:
+    orchestrator:
+      repo: slate
+      repo_root: D:\slate
+      artifact_root: D:\slate\.ai
+      target_branch: null
+      overview_path: null
+    repo_targets:
+      - repo: slate
+        role: app
+        repo_root: D:\slate
+        artifact_root: D:\slate\.ai
+        target_branch: null
+        required: true
+        knowledge_path: .ai/knowledge/engineering/KNOWLEDGE-2026-12-01-fshot-shooting-plan-app.yaml
+        lesson_path: .ai/knowledge/lessons/LESSON-2026-12-02-local-player-heap-cap.yaml
+  implementation_steps:
+    - id: step-1
+      repo: slate
+      task: 在 clip.ts 增加 NOMINAL_FRAME_MS=33、stepFrame 和 snapUnit。checkRange 的最短时长改为一帧。format.ts 增加 formatFrameClock，输出 mm:ss:ff。保存前仍用 spanRange，入点可以晚于出点。
+      files:
+        - src/domain/clip.ts
+        - src/domain/format.ts
+        - src/domain/__tests__/clipRange.test.ts
+      self_test:
+        - id: test-step-1
+          command_or_steps: npm run test -- src/domain/__tests__/clipRange.test.ts
+          expected: 33ms 可以通过，短于 33ms 被拒；stepFrame 到头尾会夹住；慢速 snapUnit 返回 33，快速返回 1000；formatFrameClock(12000+8*33) 含帧号。原有越界用例仍通过。
+          required: true
+      status: done
+    - id: step-2
+      repo: slate
+      task: 新建 Filmstrip。播放头固定在中央，条滚动；捏合改变每毫秒像素，最大到一帧至少 24 像素。慢拖按帧、快拖按秒。上一帧/下一帧调用 stepFrame。入点和出点把手互不钳制。拖把手时用 pageX，子视图 pointerEvents 为 none，轨道宽度为 0 时不更新时间。手指上方用 captureFrame 的图片，不用 LoopVideo。可见窗口最多 8 张缩略图，失败留空。
+      files:
+        - src/components/Filmstrip.tsx
+        - src/domain/clip.ts
+      self_test:
+        - id: test-step-2
+          command_or_steps: 在 clipRange.test.ts 覆盖 snapUnit 与 stepFrame；并检索 Filmstrip.tsx 与 ClipNameSheet.tsx 不包含 useVideoPlayer。
+          expected: 单测通过。两个组件文件都没有 useVideoPlayer。Filmstrip 的拖动使用 pageX。
+          required: true
+      status: done
+    - id: step-3
+      repo: slate
+      task: 拆解页用 Filmstrip 替换「标记起点 / 截取此刻」和命名卡里的整段滑杆。播放中条跟随主播放器；手指按下胶片条时暂停。设入点只写本次入点。设出点经 spanRange 和 checkRange 后打开命名卡。命名卡内继续用 Filmstrip 改入出点，预览是缩略图。保存后清空入点，并从出点继续播放。编辑镜头不传 trim，只改名称和标签。Timeline 在本页不再 onSeek。若 ClipTrimControls 没有其它引用则删除。
+      files:
+        - app/plan/[planId]/reference/[refId].tsx
+        - src/components/ClipNameSheet.tsx
+        - src/components/Timeline.tsx
+        - src/components/ClipTrimControls.tsx
+        - src/__tests__/screens.rtest.tsx
+      self_test:
+        - id: test-step-3
+          command_or_steps: npm run test:ui -- src/__tests__/screens.rtest.tsx -t "参考视频拆解" --ci --watchman=false
+          expected: 拆解页能渲染胶片条、设入点和设出点。编辑入口不出现截点预览播放器。参考视频不存在时仍是兜底文案。
+          required: true
+      status: done
+    - id: step-4
+      repo: slate
+      task: createClip 的过短提示改为至少一帧。store 测试里 200ms 的拒绝用例改成短于 33ms 被拒、33ms 可以创建。
+      files:
+        - src/store/index.ts
+        - src/store/__tests__/store.test.ts
+      self_test:
+        - id: test-step-4
+          command_or_steps: npm run test -- src/store/__tests__/store.test.ts
+          expected: 短于一帧抛出至少一帧的错误且不写入；一帧长度可以创建；超出视频范围的用例仍失败。
+          required: true
+      status: done
+  self_test_plan:
+    - id: test-step-1
+      step: step-1
+      command_or_steps: npm run test -- src/domain/__tests__/clipRange.test.ts
+      expected: 帧长、吸附、帧时钟和原有区间用例通过。
+      required: true
+    - id: test-step-2
+      step: step-2
+      command_or_steps: 检索 Filmstrip 与命名卡没有 useVideoPlayer，并复用 step-1 的吸附单测。
+      expected: 没有第二路播放器。拖动坐标走 pageX。
+      required: true
+    - id: test-step-3
+      step: step-3
+      command_or_steps: npm run test:ui -- src/__tests__/screens.rtest.tsx -t "参考视频拆解" --ci --watchman=false
+      expected: 拆解页渲染胶片条和入出点按钮。
+      required: true
+    - id: test-step-4
+      step: step-4
+      command_or_steps: npm run test -- src/store/__tests__/store.test.ts
+      expected: 一帧门禁与越界门禁符合新文案。
+      required: true
+    - id: test-heap-manual
+      step: step-2
+      command_or_steps: 真机打开本地参考视频，设入点、设出点并打开命名卡，看 logcat 是否有 com.slate.app 的 OutOfMemoryError。
+      expected: 没有 OutOfMemoryError。自动化环境做不到，自测时标为人工项。
+      required: false
+      skip_reason: 需要真机和本地视频，单元测试环境没有播放器堆。
+quality:
+  code:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+      stage: code
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - app/plan/[planId]/reference/[refId].tsx
+        - src/__tests__/screens.rtest.tsx
+        - src/components/ClipNameSheet.tsx
+        - src/components/ClipTrimControls.tsx
+        - src/components/Filmstrip.tsx
+        - src/components/Timeline.tsx
+        - src/domain/__tests__/clipRange.test.ts
+        - src/domain/clip.ts
+        - src/domain/format.ts
+        - src/store/__tests__/store.test.ts
+        - src/store/index.ts
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - app/plan/[planId]/reference/[refId].tsx
+            - src/__tests__/screens.rtest.tsx
+            - src/components/ClipNameSheet.tsx
+            - src/components/ClipTrimControls.tsx
+            - src/components/Filmstrip.tsx
+            - src/components/Timeline.tsx
+            - src/domain/__tests__/clipRange.test.ts
+            - src/domain/clip.ts
+            - src/domain/format.ts
+            - src/store/__tests__/store.test.ts
+            - src/store/index.ts
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+      stage: code
+      adapter_results:
+        - adapter_api: quality-adapter/v1
+          result: not_configured
+          evidence:
+            - 仓库没有 .ai/skills/registry.yaml，质量画像里的 typescript-vue-quality 记为 not_configured。
+            - 本仓库是 React Native，没有 Vue 文件。人工已跑 npm run lint 与 npx tsc --noEmit，退出码均为 0。
+  self_test:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+      stage: self_test
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - app/plan/[planId]/reference/[refId].tsx
+        - src/__tests__/screens.rtest.tsx
+        - src/components/ClipNameSheet.tsx
+        - src/components/ClipTrimControls.tsx
+        - src/components/Filmstrip.tsx
+        - src/components/Timeline.tsx
+        - src/domain/__tests__/clipRange.test.ts
+        - src/domain/clip.ts
+        - src/domain/format.ts
+        - src/store/__tests__/store.test.ts
+        - src/store/index.ts
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - app/plan/[planId]/reference/[refId].tsx
+            - src/__tests__/screens.rtest.tsx
+            - src/components/ClipNameSheet.tsx
+            - src/components/ClipTrimControls.tsx
+            - src/components/Filmstrip.tsx
+            - src/components/Timeline.tsx
+            - src/domain/__tests__/clipRange.test.ts
+            - src/domain/clip.ts
+            - src/domain/format.ts
+            - src/store/__tests__/store.test.ts
+            - src/store/index.ts
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+      stage: self_test
+      adapter_results:
+        - adapter_api: quality-adapter/v1
+          result: not_configured
+          evidence:
+            - 仓库没有 .ai/skills/registry.yaml，质量画像里的 typescript-vue-quality 记为 not_configured。
+            - 本仓库是 React Native，没有 Vue 文件。自测已跑 lint、tsc、vitest 与 jest。
+  review:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+      stage: review
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - app/plan/[planId]/reference/[refId].tsx
+        - src/__tests__/screens.rtest.tsx
+        - src/components/ClipNameSheet.tsx
+        - src/components/ClipTrimControls.tsx
+        - src/components/Filmstrip.tsx
+        - src/components/Timeline.tsx
+        - src/domain/__tests__/clipRange.test.ts
+        - src/domain/clip.ts
+        - src/domain/format.ts
+        - src/store/__tests__/store.test.ts
+        - src/store/index.ts
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - app/plan/[planId]/reference/[refId].tsx
+            - src/__tests__/screens.rtest.tsx
+            - src/components/ClipNameSheet.tsx
+            - src/components/ClipTrimControls.tsx
+            - src/components/Filmstrip.tsx
+            - src/components/Timeline.tsx
+            - src/domain/__tests__/clipRange.test.ts
+            - src/domain/clip.ts
+            - src/domain/format.ts
+            - src/store/__tests__/store.test.ts
+            - src/store/index.ts
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+      stage: review
+      adapter_results:
+        - adapter_api: quality-adapter/v1
+          result: not_configured
+          evidence:
+            - 仓库没有 .ai/skills/registry.yaml，typescript-vue-quality 在 review 阶段记为 not_configured。
+            - 本仓库没有 Vue 文件。lint 与 tsc 已在自测通过。
+self_test:
+  result: pass
+  evidence_level: automated
+  checks:
+    - id: lint
+      kind: lint
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npm run lint 退出码 0。胶片条里同步 setState 的 effect 已改成按缩放值推导。
+      skip_reason: null
+    - id: typecheck
+      kind: typecheck
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npx tsc --noEmit 退出码 0。拆解页滚动引用改为 ScrollViewInstance。
+      skip_reason: null
+    - id: unit
+      kind: unit
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npx vitest run clipRange.test.ts 与 store.test.ts，2 files / 45 tests passed。
+      skip_reason: null
+    - id: ui
+      kind: unit
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npx jest screens.rtest.tsx -t 参考视频拆解，2 passed，17 skipped。
+      skip_reason: null
+    - id: no-second-player
+      kind: static
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: useVideoPlayer 只出现在 src/components/LoopVideo.tsx。Filmstrip.tsx 与 ClipNameSheet.tsx 没有播放器。
+      skip_reason: null
+    - id: test-heap-manual
+      kind: e2e
+      required: false
+      execution: human_run
+      side_effect: device
+      result: skipped
+      evidence: 计划已标明自动化环境没有播放器堆。
+      skip_reason: 需要真机和本地视频，单元测试环境没有播放器堆。
+  step_results:
+    - step: step-1
+      test: test-step-1
+      result: pass
+      evidence: vitest 覆盖 spanRange、stepFrame、snapUnit、一帧门禁。
+    - step: step-2
+      test: test-step-2
+      result: pass
+      evidence: Filmstrip.tsx 存在，且没有 useVideoPlayer。
+    - step: step-3
+      test: test-step-3
+      result: pass
+      evidence: jest 拆解页断言设为入点、设为出点。
+    - step: step-4
+      test: test-step-4
+      result: pass
+      evidence: store 测试断言镜头太短了，至少一帧。
+  git_scope: 业务改动限于计划列出的截取、胶片条、命名卡、时间轴和测试文件。
+  encoding_check: 抽查 clip.ts、Filmstrip.tsx、reference 页，中文标签仍在，没有 ???。
+  global_css: 只改了组件 StyleSheet，没有 theme、reset 或全局 CSS。
+  allows_review: true
+trace_review:
+  selection: selected
+  selected_by: human
+  selected_at: 2026-12-07T06:41:58.814Z
+  skip_reason: null
+  manifest:
+    schema_version: impact-trace-manifest/v1
+    spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+    api: impact-trace/v1
+    changed_files:
+      - app/plan/[planId]/reference/[refId].tsx
+      - src/__tests__/screens.rtest.tsx
+      - src/components/ClipNameSheet.tsx
+      - src/components/ClipTrimControls.tsx
+      - src/components/Filmstrip.tsx
+      - src/components/Timeline.tsx
+      - src/domain/__tests__/clipRange.test.ts
+      - src/domain/clip.ts
+      - src/domain/format.ts
+      - src/store/__tests__/store.test.ts
+      - src/store/index.ts
+    detected_languages:
+      - typescript
+    risk_level: medium
+    risk_triggers:
+      - id: shared-state
+        severity: medium
+        files:
+          - src/components/ClipNameSheet.tsx
+          - src/components/ClipTrimControls.tsx
+          - src/components/Filmstrip.tsx
+          - src/components/Timeline.tsx
+          - src/store/__tests__/store.test.ts
+          - src/store/index.ts
+    required_analysis:
+      - changed-symbols
+      - callers-and-importers
+      - public-contracts
+      - affected-tests
+  result:
+    schema_version: impact-trace-result/v1
+    api: impact-trace/v1
+    spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+    result: findings
+    analyzed_files:
+      - src/domain/clip.ts
+      - src/domain/format.ts
+      - src/store/index.ts
+      - src/components/LoopVideo.tsx
+      - src/components/ClipCard.tsx
+      - src/components/Timeline.tsx
+      - src/components/ClipNameSheet.tsx
+      - app/(tabs)/library.tsx
+      - app/plan/[planId]/select-clips.tsx
+      - app/plan/[planId]/shoot/[shotId].tsx
+    changed_symbols:
+      - checkRange
+      - MIN_CLIP_MS
+      - createClip
+    affected_modules:
+      - app/(tabs)/library.tsx
+      - app/plan/[planId]/select-clips.tsx
+      - app/plan/[planId]/shoot/[shotId].tsx
+      - src/components/ClipCard.tsx
+      - src/components/LoopVideo.tsx
+    findings:
+      - id: TRACE-001
+        severity: medium
+        changed_symbol: checkRange
+        affected_module: src/components/ClipCard.tsx
+        impact_path:
+          - checkRange
+          - createClip
+          - formatDuration
+        evidence:
+          type: data-flow
+          locations:
+            - src/domain/clip.ts:6
+            - src/domain/format.ts:3
+            - src/components/ClipCard.tsx:55
+            - app/(tabs)/library.tsx:67
+            - app/plan/[planId]/select-clips.tsx:118
+        risk: 一帧镜头（33 毫秒）在资料库、选镜头和拍摄页会显示成 00:00，看起来像没有时长。
+        confidence: high
+        suggested_test: 保存一个 33 毫秒镜头，打开资料库、选镜头页和拍摄页，看时长是否仍是 00:00。
+      - id: TRACE-002
+        severity: medium
+        changed_symbol: MIN_CLIP_MS
+        affected_module: src/components/LoopVideo.tsx
+        impact_path:
+          - MIN_CLIP_MS
+          - addShots
+          - LoopVideo
+        evidence:
+          type: data-flow
+          locations:
+            - src/domain/clip.ts:60
+            - src/components/LoopVideo.tsx:104
+            - app/plan/[planId]/shoot/[shotId].tsx:120
+        risk: 33 毫秒镜头放进拍摄页后，循环判断几乎立刻认为已到结尾，播放器会反复跳回入点。
+        confidence: medium
+        suggested_test: 把一帧镜头加入拍摄清单并打开拍摄页，看参考画面是停在那一帧，还是不停跳回入点。
+    suggested_regressions:
+      - 保存 33 毫秒镜头后，在资料库和选镜头页核对时长文案。
+      - 把该镜头加入拍摄清单，打开拍摄页看循环是否来回跳。
+    residual_risks:
+      - 真机堆和捏合手感没有在设备上验证。
+  decision:
+    action: accept_risk
+    decided_by: human
+    decided_at: 2026-12-07T06:42:27.486Z
+    reason: 用户接受剩余风险：一帧镜头在资料库和选镜头页会显示 00:00，拍摄页循环可能反复跳回入点。进入普通 Review 复核。
+change_safety:
+  review:
+    schema_version: change-safety-result/v1
+    spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+    stage: review
+    result: not_configured
+    changed_files:
+      - app/plan/[planId]/reference/[refId].tsx
+      - src/__tests__/screens.rtest.tsx
+      - src/components/ClipNameSheet.tsx
+      - src/components/ClipTrimControls.tsx
+      - src/components/Filmstrip.tsx
+      - src/components/Timeline.tsx
+      - src/domain/__tests__/clipRange.test.ts
+      - src/domain/clip.ts
+      - src/domain/format.ts
+      - src/store/__tests__/store.test.ts
+      - src/store/index.ts
+    approved_files: []
+    unplanned_files: []
+    protected_files: []
+    unapproved_protected_files: []
+    blockers: []
+    evidence:
+      - quality_profile.change_safety.enabled is not true
+review:
+  result: pass
+  reviewed_at: 2026-12-07T06:50:00.000Z
+  acceptance_results:
+    - id: filmstrip-playhead
+      result: pass
+      evidence: Filmstrip 播放头固定在中线，拖动用 pageX 差值改当前时间。
+    - id: independent-range
+      result: pass
+      evidence: spanRange 与 moveTrimEdge 不再互相夹最短间隔，保存前才排序。
+    - id: pinch-and-step
+      result: pass
+      evidence: 双指距离改缩放，上一帧/下一帧调用 stepFrame。
+    - id: loupe
+      result: pass
+      evidence: 拖动手柄时显示「正在定的这一帧」。
+    - id: frame-clock
+      result: pass
+      evidence: formatFrameClock 用于当前时间、入点和出点。
+    - id: save-continues
+      result: pass
+      evidence: 保存后 holdPlayback(save) 从出点继续，且不再把下一段入点接上。
+    - id: one-frame-min
+      result: pass
+      evidence: checkRange 与 store 测试：短于 33 毫秒拒绝，等于 33 毫秒可保存。
+    - id: edit-name-tag
+      result: pass
+      evidence: 编辑卡只调用 updateClip 的 name 和 tagId。
+    - id: sheet-without-player
+      result: pass
+      evidence: ClipNameSheet 使用 Filmstrip 和缩略图，没有 useVideoPlayer。
+    - id: shoot-archive-export
+      result: pass_with_accepted_risk
+      evidence: TRACE-001 与 TRACE-002 已由人工接受。拍摄、资料库、选镜头页的代码没有被改写。
+  core_checks:
+    - id: acceptance
+      result: pass
+    - id: scope
+      result: pass
+      evidence: 业务 diff 限于计划中的截取、胶片条、命名卡、时间轴、领域和测试。
+    - id: logic
+      result: pass
+    - id: errors
+      result: pass
+      evidence: 过短、未设入点、保存失败都有文案。缩略图失败留空格子。
+    - id: public-contract
+      result: pass_with_accepted_risk
+      evidence: 最短时长改为 1 帧。下游显示风险已接受。
+    - id: security
+      result: pass
+      evidence: 没有新增日志、凭证或权限。
+    - id: performance
+      result: pass
+      evidence: 缩略图最多 8 张，200 毫秒去抖，格子 pointerEvents 为 none。
+    - id: tests
+      result: pass
+      evidence: vitest 45 通过，拆解页 jest 2 通过。
+    - id: debug-residue
+      result: pass
+      evidence: diff 中没有 console 或 debugger。
+    - id: rollback
+      result: pass
+      evidence: 只改界面和门禁，没有数据迁移。
+  quality_skill_results:
+    - id: typescript-vue-quality
+      result: not_configured
+      evidence: registry 缺失。仓库没有 Vue 文件。lint 与 tsc 退出码 0。
+    - id: global-css-impact-check
+      result: not_applicable
+      evidence: 没有 global.css、theme token 或 Button/Modal 等公共组件样式。Timeline 只在拆解页使用。
+    - id: lesson-heap
+      result: pass
+      evidence: Filmstrip 与 ClipNameSheet 没有 useVideoPlayer。LoopVideo 的 PLAYER_BUFFER 未改。
+    - id: lesson-locationx
+      result: pass
+      evidence: 胶片条用 pageX 差值定位。locationX 只用来算轨道起点。
+  blockers: []
+  residual_risks:
+    - id: TRACE-001
+      decision: accept_risk
+      risk: 一帧镜头在资料库、选镜头和拍摄页显示为 00:00。
+    - id: TRACE-002
+      decision: accept_risk
+      risk: 一帧镜头在拍摄页可能反复跳回入点。
+    - id: device-heap
+      decision: skipped
+      risk: 真机堆和捏合手感未在设备上验证。
+  trace_review:
+    selection: selected
+    result: findings
+    decision: accept_risk
+decisions:
+  knowledge:
+    schema_version: document-decision/v1
+    spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+    document_type: engineering
+    action: create
+    reason: 用户选择新建。评分 9 分，胶片条和一帧门禁没有被旧的 0.8 秒知识完整覆盖。
+    target: .ai/knowledge/engineering/FEAT-2026-12-07-frame-accurate-reference-cut.yaml
+    sources:
+      - .ai/knowledge/engineering/FEAT-2026-12-02-clip-cut-pause-and-precise-trim.yaml
+    evidence:
+      - npx vitest run clipRange.test.ts 与 store.test.ts：45 tests passed
+      - Review result pass
+    decided_by: human
+    decided_at: 2026-12-07T06:50:00.000Z
+    override_reason: null
+  lesson:
+    schema_version: document-decision/v1
+    spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+    document_type: lesson
+    action: create
+    reason: 用户选择新建。根因明确，checklist 有两条，已有堆缓冲和 locationX 教训没有覆盖按秒显示和循环容差。
+    target: .ai/knowledge/lessons/LESSON-2026-12-07-one-frame-clip-display-and-loop.yaml
+    sources:
+      - .ai/knowledge/lessons/LESSON-2026-12-02-local-player-heap-cap.yaml
+      - .ai/knowledge/lessons/LESSON-2026-12-02-slider-locationx-jumps.yaml
+    evidence:
+      - formatDuration 对 33 毫秒得到 00:00
+      - LOOP_END_TOLERANCE_MS 为 32，LoopVideo 在 timeUpdate 里跳回入点
+    decided_by: human
+    decided_at: 2026-12-07T06:55:00.000Z
+    override_reason: null
+  lesson_eligibility:
+    eligible: true
+    reason: 根因是按秒取整和 32 毫秒循环容差。checklist 有两条，可以在改最短时长时执行。
+  document:
+    schema_version: document-decision/v1
+    spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+    document_type: feature
+    action: update
+    reason: 功能说明仍写着标记起点、截取此刻和 800 毫秒门禁。仓库没有 docs/architecture.md 或 docs/api.md。feature-index 是 2026-12-01 的规划扫描，不是现行说明，所以不改。
+    target: .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+    sources:
+      - .ai/knowledge/engineering/FEAT-2026-12-07-frame-accurate-reference-cut.yaml
+    evidence:
+      - 拆解步骤已改成胶片条、33 毫秒门禁和缩略图预览。
+    decided_by: slate-2026-12-07
+    decided_at: 2026-12-07T06:55:00.000Z
+    override_reason: null
+closure:
+  mode: apply
+  delete: []
+  archive:
+    - .ai/designs/FEAT-2026-12-07-frame-accurate-reference-cut/rounds
+  excluded_from_commit:
+    - .ai/state/sessions/
+    - .ai/state/leases/
+    - .ai/state/locks/
+    - .ai/state/_active.json
+  status: CLOSURE_READY
+commit_finalize:
+  message: |-
+    feat(slate): 用固定播放头的胶片条对准一帧再截取
+
+    入点和出点不再互相限制，最短时长改为一帧。命名卡继续微调，但只用缩略图，避免再开一路播放器。
+  diff_fingerprint: sha256:8f166fbc83128f5798c3b9fa0e25a774781e6110646291bbac99757474a4a33a
+  included_paths:
+    - .ai/archive/FEAT-2026-12-07-frame-accurate-reference-cut/design-rounds/round-1.md
+    - .ai/clarification/FEAT-2026-12-07-frame-accurate-reference-cut.context.yaml
+    - .ai/designs/FEAT-2026-12-07-frame-accurate-reference-cut/design.md
+    - .ai/designs/FEAT-2026-12-07-frame-accurate-reference-cut/design.yaml
+    - .ai/knowledge/engineering/FEAT-2026-12-07-frame-accurate-reference-cut.yaml
+    - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+    - .ai/knowledge/lessons/LESSON-2026-12-07-one-frame-clip-display-and-loop.yaml
+    - .ai/notes/FEAT-2026-12-07-frame-accurate-reference-cut.note.md
+    - .ai/plans/FEAT-2026-12-07-frame-accurate-reference-cut.execution.yaml
+    - .ai/specs/FEAT-2026-12-07-frame-accurate-reference-cut.yaml
+    - .ai/state/FEAT-2026-12-07-frame-accurate-reference-cut.state.json
+    - app/plan/[planId]/reference/[refId].tsx
+    - src/__tests__/screens.rtest.tsx
+    - src/components/ClipNameSheet.tsx
+    - src/components/ClipTrimControls.tsx
+    - src/components/Filmstrip.tsx
+    - src/components/Timeline.tsx
+    - src/domain/__tests__/clipRange.test.ts
+    - src/domain/clip.ts
+    - src/domain/format.ts
+    - src/store/__tests__/store.test.ts
+    - src/store/index.ts
+  excluded_paths:
+    - .ai/state/_active.json
+    - .ai/state/sessions/
+    - .ai/state/leases/
+    - .ai/state/locks/
+  status: valid

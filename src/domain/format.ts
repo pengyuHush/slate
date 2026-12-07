@@ -42,6 +42,18 @@ export function formatBytes(bytes: number): string {
   return `${fixed} ${units[unit]}`;
 }
 
+/** 毫秒 -> `mm:ss:ff`。ff 是秒内的名义帧序号。 */
+export function formatFrameClock(ms: number, frameMs: number = 33): string {
+  if (!Number.isFinite(ms) || ms <= 0 || frameMs <= 0) return '00:00:00';
+  const frame = Math.min(29, Math.floor((Math.round(ms) % 1000) / frameMs));
+  const total = Math.floor(Math.round(ms) / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const clock = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}:${String(frame).padStart(2, '0')}`;
+  return h > 0 ? `${h}:${clock}` : clock;
+}
+
 /** 把任意标题变成安全的目录名（不用于磁盘，仅用于导出目录与展示） */
 export function sanitizeName(input: string, fallback = '未命名'): string {
   const cleaned = input

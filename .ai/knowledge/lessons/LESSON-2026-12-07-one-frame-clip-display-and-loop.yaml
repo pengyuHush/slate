@@ -1,0 +1,91 @@
+schema_version: kdd-knowledge/v1
+id: LESSON-2026-12-07-one-frame-clip-display-and-loop
+version: 0.1.0
+title: 短于一秒的镜头不能只按秒显示，也不能用 32 毫秒容差循环
+document_type: lesson
+summary: 一帧镜头按秒显示会变成 00:00，32 毫秒循环容差会让拍摄页反复跳回入点。
+problem: 最短镜头改成 33 毫秒后，资料库、选镜头和拍摄页仍用 formatDuration，时长显示成 00:00。拍摄页 LoopVideo 用 32 毫秒容差判断结尾，第一帧时间更新就会跳回入点。
+root_cause: formatDuration 先把毫秒四舍五入到秒。reachedEnd 在结尾前 32 毫秒就返回 true，而一帧只有 33 毫秒，播放器时间更新间隔又是 100 毫秒。
+prevention: 允许短于一秒的镜头时，时长文案要能表示亚秒；循环容差必须小于最短镜头，入点本身不能被判成已经到结尾。
+checklist:
+  - 最短镜头短于 1 秒时，资料库、选镜头卡和拍摄页是否还只用 formatDuration？若是，用户会看到 00:00。
+  - 新的最短时长是否小于或等于 LOOP_END_TOLERANCE_MS？若是，拍摄页会在入点附近立刻 seek 回入点。
+repos:
+  - slate
+modules:
+  - src/domain/format.ts
+  - src/components/LoopVideo.tsx
+  - app/plan/[planId]/shoot/[shotId].tsx
+symbols:
+  - src/domain/format.ts#formatDuration
+  - src/domain/clip.ts#reachedEnd
+  - src/components/LoopVideo.tsx#LoopVideo
+contracts:
+  - 镜头最短时长是 33 毫秒。按秒格式和 32 毫秒循环容差还没有跟着改。
+tags:
+  - clip-duration
+  - loop-playback
+severity: medium
+scope: single-repo
+authority: draft
+valid_from: 0.1.0
+valid_until: null
+supersedes: []
+refs:
+  - .ai/knowledge/engineering/FEAT-2026-12-07-frame-accurate-reference-cut.yaml
+  - .ai/plans/FEAT-2026-12-07-frame-accurate-reference-cut.execution.yaml
+evidence:
+  - formatDuration 对 33 毫秒得到 00:00，调用点在 ClipCard.tsx:55、library.tsx:67、shoot/[shotId].tsx:132
+  - reachedEnd 使用 LOOP_END_TOLERANCE_MS = 32，LoopVideo 在 timeUpdate 里 seek 回 startMs
+  - 人工决定 accept_risk，Review result pass
+content_hash: sha256:5518764c52e41d3e42e9c318395ccedeb57f7ec6ab3405ce624fc2b009a43fd6
+provenance:
+  spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+  repo: slate
+  branch: main
+  commit: null
+  target_branch: main
+  merged_to_target: false
+  reviewed_at: 2026-12-07T06:50:00.000Z
+  reviewed_by: ai
+  confirmation_blocker: 教训和业务代码都还没有提交，不能确认到 main。
+value_assessment:
+  schema_version: knowledge-value/v2
+  difficulty: complex
+  dimensions:
+    business_impact:
+      score: 2
+      evidence: 拍摄页是主流程。一帧镜头会显示成没有时长，并可能循环跳回入点。
+    reuse_scope:
+      score: 2
+      evidence: formatDuration 和 LoopVideo 被资料库、选镜头和拍摄页共用。
+    technical_novelty:
+      score: 1
+      evidence: 根因是按秒取整和 32 毫秒容差，不是胶片条本身。
+    recurrence_risk:
+      score: 1
+      evidence: 以后再放宽最短时长时，容易只改门禁、不改显示和循环。
+    contract_scope:
+      score: 1
+      evidence: 镜头字段没变。变的是合法区间可以短于一秒。
+    evidence_quality:
+      score: 1
+      evidence: 显示和循环判断都能从当前代码直接推出。真机画面还没有录到。
+    durability:
+      score: 1
+      evidence: 只要最短镜头仍可能短于一秒，这条预防就有效。
+    duplication_penalty:
+      score: 0
+      evidence: 已有教训覆盖播放器堆和 locationX，没有覆盖按秒显示和循环容差。
+  total: 9
+  mandatory_review: false
+  assessed_at: 2026-12-07T06:50:00.000Z
+  assessed_by: ai
+enforcement: recall
+last_validated_at: 2026-12-07
+hit_count: 0
+last_applied_at: null
+promoted_rule: null
+superseded_by: null
+orchestrator_ref: null
+repo_facts: []

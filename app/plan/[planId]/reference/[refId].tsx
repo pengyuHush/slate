@@ -1,8 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ClipNameSheet } from '../../../../src/components/ClipNameSheet';
+import { Filmstrip } from '../../../../src/components/Filmstrip';
 import { LoopVideo, type LoopVideoHandle } from '../../../../src/components/LoopVideo';
 import { PrimaryButton } from '../../../../src/components/PrimaryButton';
 import { ScreenShell } from '../../../../src/components/ScreenShell';
@@ -13,12 +14,13 @@ import {
   checkRange,
   nextClipOrdinal,
   playbackAfterNaming,
-  resolveCutRange,
+  spanRange,
+  stepFrame,
   type ClipRange,
   type RangeProblem,
 } from '../../../../src/domain/clip';
 import { createClipThumb } from '../../../../src/lib/thumbs';
-import { formatDuration } from '../../../../src/domain/format';
+import { formatDuration, formatFrameClock } from '../../../../src/domain/format';
 import { useStore } from '../../../../src/store';
 import { colors, fontSize, radius, space } from '../../../../src/theme/design';
 
@@ -41,12 +43,13 @@ export default function ReferenceBreakdownScreen() {
   const tagById = useMemo(() => new Map(db.tags.map((t) => [t.id, t])), [db.tags]);
 
   const playerRef = useRef<LoopVideoHandle>(null);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const listAnchorY = useRef(0);
   const insets = useSafeAreaInsets();
   const [stageHeight, setStageHeight] = useState(0);
   const [currentMs, setCurrentMs] = useState(0);
   const [markStartMs, setMarkStartMs] = useState<number | null>(null);
+  const [markEndMs, setMarkEndMs] = useState<number | null>(null);
   const [playing, setPlaying] = useState(true);
   const [pending, setPending] = useState<ClipRange | null>(null);
   const [editingClipId, setEditingClipId] = useState<string | null>(null);
@@ -55,8 +58,6 @@ export default function ReferenceBreakdownScreen() {
 
   const editingClip = editingClipId ? clips.find((c) => c.id === editingClipId) : undefined;
   const editingOrdinal = editingClip ? clips.findIndex((c) => c.id === editingClip.id) + 1 : 0;
-
-  const lastEndMs = clips.length ? Math.max(...clips.map((c) => c.endMs)) : 0;
 
   const onTimeUpdate = useCallback(
     (ms: number) => {
@@ -95,9 +96,46 @@ export default function ReferenceBreakdownScreen() {
     setPlaying(!playing);
   };
 
-  const onMarkStart = () => {
+  const seekTo = (ms: number) => {
+    const next = Math.max(0, Math.min(reference.durationMs, Math.round(ms)));
+    playerRef.current?.seekTo(next);
+    setCurrentMs(next);
+  };
+
+  const onScrubStart = () => {
+    if (pending) return;
+    playerRef.current?.pause();
+    setPlaying(false);
+  };
+
+  const onSetIn = () => {
     if (pending) return;
     setMarkStartMs(Math.round(currentMs));
+  };
+
+  const onSetOut = () => {
+    if (pending) return;
+    if (markStartMs == null) {
+      Alert.alert('先设入点', '入点和出点分开设置，不会沿用上一段的出点。');
+      return;
+    }
+    const range = spanRange({ startMs: markStartMs, endMs: currentMs });
+    const result = checkRange(range, reference.durationMs);
+    if (!result.ok) {
+      Alert.alert('还不能保存', rangeProblemMessage(result.problem));
+      return;
+    }
+    playerRef.current?.pause();
+    setPlaying(false);
+    setMarkEndMs(range.endMs);
+    setSheetError(null);
+    setPending(range);
+  };
+
+  const onStep = (direction: -1 | 1) => {
+    if (pending) return;
+    onScrubStart();
+    seekTo(stepFrame(currentMs, direction, reference.durationMs));
   };
 
   const scrollToClips = () => {
@@ -106,35 +144,23 @@ export default function ReferenceBreakdownScreen() {
     else scrollRef.current?.scrollToEnd({ animated: true });
   };
 
-  const onCut = () => {
-    const range = resolveCutRange(currentMs, markStartMs, lastEndMs);
-    const result = checkRange(range, reference.durationMs);
-    if (!result.ok) {
-      Alert.alert('还不能保存', rangeProblemMessage(result.problem));
-      return;
-    }
-    playerRef.current?.pause();
-    setPlaying(false);
-    setSheetError(null);
-    setPending(range);
-  };
-
   const ordinal = nextClipOrdinal(db.clips, refId);
   const draftName = `镜头 ${String(ordinal).padStart(2, '0')}`;
 
   const onSaveClip = async ({ name, tagId }: { name: string; tagId: string | null }) => {
     if (!pending || saving) return;
-    const result = checkRange(pending, reference.durationMs);
+    const range = spanRange(pending);
+    const result = checkRange(range, reference.durationMs);
     if (!result.ok) {
       setSheetError(rangeProblemMessage(result.problem));
       return;
     }
     setSaving(true);
     try {
-      const range = pending;
       const thumbUri = await createClipThumb(reference.uri, range.startMs);
       createClip(refId, { startMs: range.startMs, endMs: range.endMs, name, tagId, thumbUri });
-      setMarkStartMs(range.endMs);
+      setMarkStartMs(null);
+      setMarkEndMs(null);
       holdPlayback('save', range.endMs);
       setPending(null);
       setSheetError(null);
@@ -193,8 +219,9 @@ export default function ReferenceBreakdownScreen() {
           <View style={styles.bottomBar}>
             <View style={styles.timeRow}>
               <Text style={styles.timeText}>
-                当前 {formatDuration(currentMs)}
-                {markStartMs != null ? ` · 起点 ${formatDuration(markStartMs)}` : ''}
+                当前 {formatFrameClock(currentMs)}
+                {markStartMs != null ? ` · 入点 ${formatFrameClock(markStartMs)}` : ''}
+                {markEndMs != null ? ` · 出点 ${formatFrameClock(markEndMs)}` : ''}
               </Text>
             </View>
             <Timeline
@@ -202,25 +229,34 @@ export default function ReferenceBreakdownScreen() {
               segments={clips.map((c) => ({ id: c.id, startMs: c.startMs, endMs: c.endMs }))}
               currentMs={currentMs}
               markStartMs={markStartMs}
-              onSeek={(ms) => {
-                if (pending) return;
-                playerRef.current?.seekTo(ms);
-                setCurrentMs(ms);
-              }}
+              interactive={false}
+              onSeek={() => undefined}
             />
           </View>
           </View>
 
-          <View style={styles.cutRow}>
-            <Pressable accessibilityRole="button" onPress={onMarkStart} style={styles.markBtn}>
-              <Text style={styles.markGlyph}>⚑</Text>
-              <Text style={styles.markLabel}>标记起点</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={onCut} style={styles.cutBtn}>
-              <Text style={styles.cutLabel}>
-                截取此刻 {formatDuration(Math.max(0, currentMs - (markStartMs ?? lastEndMs)))}
-              </Text>
-            </Pressable>
+          <View style={styles.filmstrip}>
+          <Filmstrip
+            uri={reference.uri}
+            durationMs={reference.durationMs}
+            currentMs={currentMs}
+            inMs={markStartMs}
+            outMs={markEndMs}
+            segments={clips.map((clip) => ({ id: clip.id, startMs: clip.startMs, endMs: clip.endMs }))}
+            onScrubStart={onScrubStart}
+            onScrub={(ms) => {
+              if (pending) return;
+              seekTo(ms);
+            }}
+            onSetIn={onSetIn}
+            onSetOut={onSetOut}
+            onStep={onStep}
+            onEdgeChange={(edge, ms) => {
+              if (pending) return;
+              if (edge === 'in') setMarkStartMs(ms);
+              else setMarkEndMs(ms);
+            }}
+          />
           </View>
 
           <Pressable
@@ -252,7 +288,9 @@ export default function ReferenceBreakdownScreen() {
           </View>
 
           {clips.length === 0 ? (
-            <Text style={styles.emptyHint}>播放视频，点「标记起点」，再点「截取此刻」，就能得到一个参考镜头。</Text>
+            <Text style={styles.emptyHint}>
+              滑动胶片条找到画面，设入点后再设出点。每段单独定，可以和已有镜头盖住同一段画面。
+            </Text>
           ) : (
             clips.map((clip, index) => {
               const tag = clip.tagId ? tagById.get(clip.tagId) : undefined;
@@ -313,18 +351,22 @@ export default function ReferenceBreakdownScreen() {
           visible
           mode="create"
           defaultName={draftName}
-          durationMs={pending.endMs - pending.startMs}
+          durationMs={Math.abs(pending.endMs - pending.startMs)}
           ordinal={ordinal}
           tags={db.tags}
           trim={{
             uri: reference.uri,
             videoDurationMs: reference.durationMs,
             range: pending,
-            onRangeChange: setPending,
+            onRangeChange: (range) => {
+              setPending(range);
+              setMarkStartMs(range.startMs);
+              setMarkEndMs(range.endMs);
+            },
           }}
           onCancel={() => {
             if (saving) return;
-            holdPlayback('cancel', pending.endMs);
+            holdPlayback('cancel', spanRange(pending).endMs);
             setPending(null);
             setSheetError(null);
           }}
@@ -366,9 +408,9 @@ export default function ReferenceBreakdownScreen() {
 }
 
 function rangeProblemMessage(problem: RangeProblem | undefined): string {
-  if (problem === 'too-short') return '截取太短了，至少 0.8 秒。先点「标记起点」，播放一段后再截取。';
-  if (problem === 'out-of-bounds') return '这个区间超出了视频范围，请重新标记起点。';
-  return '起点和终点重叠了，先播放一段再截取。';
+  if (problem === 'too-short') return '截取太短了，至少一帧。先设入点，再移到出点。';
+  if (problem === 'out-of-bounds') return '这个区间超出了视频范围，请重新设入点。';
+  return '入点和出点还没分开，先移开一帧再截取。';
 }
 
 const styles = StyleSheet.create({
@@ -406,6 +448,7 @@ const styles = StyleSheet.create({
   bottomBar: { position: 'absolute', left: space.lg, right: space.lg, bottom: 8, gap: 6 },
   timeRow: { flexDirection: 'row', justifyContent: 'space-between' },
   timeText: { color: colors.white, fontSize: fontSize.xs, fontVariant: ['tabular-nums'] },
+  filmstrip: { paddingHorizontal: space.lg, marginTop: space.md },
   cutRow: { flexDirection: 'row', gap: space.sm, paddingHorizontal: space.lg, marginTop: space.lg },
   markBtn: {
     flexDirection: 'row',

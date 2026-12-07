@@ -1,0 +1,96 @@
+schema_version: kdd-knowledge/v1
+id: FEAT-2026-12-07-frame-accurate-reference-cut
+spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+title: 拆解参考视频时用固定播放头的胶片条对准一帧
+document_type: engineering
+summary: 新建截取改为固定播放头的胶片条。入点和出点互不限制，最短一帧（33 毫秒）。命名卡继续微调，但只用缩略图，不再开第二路播放器。编辑已保存镜头只改名称和标签。
+what_happened: |
+  拆解页原来用整段滑块截取，两端互相限制，下一段入点还会接上一段出点。
+  现在播放头固定在胶片条中线。滑动胶片条时按 pageX 差值移动时间，慢拖按 33 毫秒吸附，快拖按秒吸附。
+  暂停后分别设入点和出点。保存时才把两点排成区间。短于 33 毫秒不能保存。
+  保存后从出点继续播放，下一段入点不自动接上。
+  命名卡复用同一胶片条。当前帧来自 expo-video-thumbnails，最多 8 张、200 毫秒去抖，失败则格子留空。
+  编辑已保存镜头只更新名称和标签。
+  一帧镜头在资料库、选镜头和拍摄页仍用按秒显示，时长会变成 00:00；拍摄页循环容差是 32 毫秒，短镜头可能反复跳回入点。这两项已由人工接受。
+modules:
+  - src/components/Filmstrip.tsx
+  - src/components/ClipNameSheet.tsx
+  - src/domain/clip.ts
+  - app/plan/[planId]/reference/[refId].tsx
+repos:
+  - slate
+symbols:
+  - src/domain/clip.ts#checkRange
+  - src/domain/clip.ts#spanRange
+  - src/domain/format.ts#formatFrameClock
+  - src/components/Filmstrip.tsx#Filmstrip
+contracts:
+  - 镜头仍是源视频上的 startMs/endMs。最短时长从 0.8 秒改为一帧，名义帧 33 毫秒。
+tags:
+  - clip-extraction
+  - filmstrip
+  - frame-accuracy
+authority: draft
+valid_from: 0.1.0
+valid_until: null
+supersedes: []
+refs:
+  - .ai/specs/FEAT-2026-12-07-frame-accurate-reference-cut.yaml
+  - .ai/notes/FEAT-2026-12-07-frame-accurate-reference-cut.note.md
+  - .ai/plans/FEAT-2026-12-07-frame-accurate-reference-cut.execution.yaml
+evidence:
+  - npx vitest run clipRange.test.ts 与 store.test.ts：45 tests passed
+  - npx jest screens.rtest.tsx -t 参考视频拆解：2 passed
+  - npx tsc --noEmit 与 npm run lint 退出码 0
+  - Review result pass。TRACE-001 与 TRACE-002 的决定是 accept_risk
+content_hash: sha256:2fc72d820adf1dedaaa17f0a1a683592c23a6c2458c2d62836e9a04a65740f52
+scope: single-repo
+provenance:
+  spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+  repo: slate
+  branch: main
+  commit: null
+  target_branch: main
+  merged_to_target: false
+  reviewed_at: 2026-12-07T06:50:00.000Z
+  reviewed_by: ai
+  confirmation_blocker: 业务代码和这份知识都还没有提交，不能确认到 main。
+value_assessment:
+  schema_version: knowledge-value/v2
+  difficulty: complex
+  dimensions:
+    business_impact:
+      score: 2
+      evidence: 拆解参考视频是主流程。入点、出点和最短时长直接决定能保存什么镜头。
+    reuse_scope:
+      score: 2
+      evidence: 门禁在 checkRange 和 createClip。资料库、选镜头和拍摄页都会读到更短的区间。
+    technical_novelty:
+      score: 1
+      evidence: 用缩略图代替第二路播放器，并用 pageX 差值而不是 locationX 做进度。
+    recurrence_risk:
+      score: 1
+      evidence: 以后再做时间轴拖动时，可能再挂一路播放器，或再用 locationX 当进度。
+    contract_scope:
+      score: 1
+      evidence: 镜头字段没变，但最短合法时长从 0.8 秒改成 33 毫秒。
+    evidence_quality:
+      score: 1
+      evidence: 有领域测试、页面测试、lint、tsc 和 Review。真机堆没有跑。
+    durability:
+      score: 1
+      evidence: 33 毫秒是名义帧。真帧率还没进数据模型，以后可能改成真实帧间隔。
+    duplication_penalty:
+      score: 0
+      evidence: 已有知识写的是第二播放器和 0.8 秒门禁。这次改的是胶片条和一帧门禁，没有被完整覆盖。
+  total: 9
+  mandatory_review: false
+  assessed_at: 2026-12-07T06:50:00.000Z
+  assessed_by: ai
+source:
+  code_note: .ai/notes/FEAT-2026-12-07-frame-accurate-reference-cut.note.md
+  self_test: .ai/plans/FEAT-2026-12-07-frame-accurate-reference-cut.execution.yaml#self_test
+  review: .ai/plans/FEAT-2026-12-07-frame-accurate-reference-cut.execution.yaml#review
+iterations: []
+orchestrator_ref: null
+repo_facts: []

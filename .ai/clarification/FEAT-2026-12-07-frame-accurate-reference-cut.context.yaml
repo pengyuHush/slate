@@ -1,0 +1,42 @@
+spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+version:
+  current: 0.1.0
+  target: 0.1.0
+  bump: none
+  source: package.json
+questions:
+  - id: Q1
+    question: 编辑已经保存的镜头时，是否使用同一套胶片条入出点？
+    options:
+      - A: 新建和编辑都用这套胶片条
+      - B: 只改新建截取，编辑只改名称和标签
+      - C: 编辑仍用现在的两条滑杆
+  - id: Q2
+    question: 短于 0.8 秒的区间是否仍然不能保存？
+    options:
+      - A: 仍然至少 0.8 秒
+      - B: 取消最短时长，入点早于出点即可
+      - C: 最短改成 1 帧
+  - id: Q3
+    question: 保存镜头之后，播放头停在哪里？
+    options:
+      - A: 从出点继续播放，入点不自动接上
+      - B: 暂停在出点
+      - C: 回到入点并暂停
+answers:
+  - id: Q1
+    value: B
+    decided_by: human
+  - id: Q2
+    value: C
+    decided_by: human
+  - id: Q3
+    value: A
+    decided_by: human
+context: |
+  只改新建截取。编辑已保存镜头只改名称和标签，不改起止时间。
+  最短可保存时长改为一帧。短于一帧不能保存。
+  保存后从出点继续播放。下一段入点不自动接上本次出点。
+  入点和出点仍各自独立，不同镜头可以覆盖同一帧。
+  主交互保持用户已确认的方案：固定播放头、滑动胶片条、暂停后设入点和出点、捏合放大、上一帧/下一帧、手指上方显示正在定的帧、时间显示到帧。
+status: CLARIFIED

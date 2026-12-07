@@ -1,0 +1,93 @@
+{
+  "schema_version": "spec-state/v2",
+  "spec_id": "FEAT-2026-12-07-frame-accurate-reference-cut",
+  "current_state": "READY_TO_COMMIT",
+  "revision": 15,
+  "updated_by_session": "slate-2026-12-07",
+  "updated_at": "2026-12-07T06:48:28.395Z",
+  "history": [
+    {
+      "event": "SPEC_CREATED",
+      "actor": "slate-2026-12-07",
+      "at": "2026-12-07T06:10:00.000Z",
+      "difficulty": "complex",
+      "parent_spec": "FEAT-2026-12-02-clip-cut-pause-and-precise-trim",
+      "reason": "父规格已是 READY_TO_COMMIT，不能回退；本次改截取主交互，新建独立规格。"
+    },
+    {
+      "event": "SPEC_SUBMITTED_FOR_CLARIFICATION",
+      "actor": "slate-2026-12-07",
+      "at": "2026-12-07T06:07:10.074Z"
+    },
+    {
+      "event": "CLARIFICATION_COMPLETED",
+      "actor": "slate-2026-12-07",
+      "at": "2026-12-07T06:10:25.578Z"
+    },
+    {
+      "event": "DESIGN_DRAFTED",
+      "actor": "slate-2026-12-07",
+      "at": "2026-12-07T06:10:25.864Z"
+    },
+    {
+      "event": "DESIGN_REVIEW_OPENED",
+      "actor": "slate-2026-12-07",
+      "at": "2026-12-07T06:10:26.140Z"
+    },
+    {
+      "event": "DESIGN_APPROVED",
+      "actor": "human",
+      "at": "2026-12-07T06:30:16.721Z"
+    },
+    {
+      "event": "PLAN_WRITTEN",
+      "actor": "slate-2026-12-07",
+      "at": "2026-12-07T06:30:17.210Z"
+    },
+    {
+      "event": "PLAN_APPROVED",
+      "actor": "human",
+      "at": "2026-12-07T06:31:47.423Z"
+    },
+    {
+      "event": "CODE_STARTED",
+      "actor": "slate-2026-12-07",
+      "at": "2026-12-07T06:32:49.034Z"
+    },
+    {
+      "event": "STATE_ENTERED_SELF_TESTED",
+      "actor": "slate-2026-12-07",
+      "at": "2026-12-07T06:40:17.426Z"
+    },
+    {
+      "event": "STATE_ENTERED_REVIEWED",
+      "actor": "slate-2026-12-07",
+      "at": "2026-12-07T06:43:46.008Z"
+    },
+    {
+      "event": "STATE_ENTERED_KNOWLEDGE_EXTRACTED",
+      "actor": "slate-2026-12-07",
+      "at": "2026-12-07T06:45:39.820Z"
+    },
+    {
+      "event": "STATE_ENTERED_LESSON_LEARNED",
+      "actor": "slate-2026-12-07",
+      "at": "2026-12-07T06:46:55.046Z"
+    },
+    {
+      "event": "STATE_ENTERED_DOC_UPDATED",
+      "actor": "slate-2026-12-07",
+      "at": "2026-12-07T06:47:48.654Z"
+    },
+    {
+      "event": "STATE_ENTERED_CLOSURE_READY",
+      "actor": "slate-2026-12-07",
+      "at": "2026-12-07T06:48:20.461Z"
+    },
+    {
+      "event": "STATE_ENTERED_READY_TO_COMMIT",
+      "actor": "slate-2026-12-07",
+      "at": "2026-12-07T06:48:28.395Z"
+    }
+  ]
+}

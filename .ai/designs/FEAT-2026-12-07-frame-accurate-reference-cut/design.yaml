@@ -1,0 +1,43 @@
+spec_id: FEAT-2026-12-07-frame-accurate-reference-cut
+version: 0.1.0
+status: DESIGN_APPROVED
+design_doc: .ai/designs/FEAT-2026-12-07-frame-accurate-reference-cut/design.md
+created_at: 2026-12-07T14:15:00+08:00
+updated_at: 2026-12-07T14:40:00+08:00
+author: slate-2026-12-07
+approval:
+  decision: APPROVED
+  approver: human
+  approved_at: 2026-12-07T14:40:00+08:00
+  comment: 用户在方案审批选择通过，开始写计划。
+rounds:
+  - round: 1
+    path: .ai/archive/FEAT-2026-12-07-frame-accurate-reference-cut/design-rounds/round-1.md
+    status: converged
+requirements_ref:
+  spec: .ai/specs/FEAT-2026-12-07-frame-accurate-reference-cut.yaml
+  clarification: .ai/clarification/FEAT-2026-12-07-frame-accurate-reference-cut.context.yaml
+key_decisions:
+  - id: D1
+    decision: 名义帧 33ms，不把帧率写入参考视频
+    rationale: ReferenceVideo 和相册导入都没有帧率
+  - id: D2
+    decision: 主画面和命名卡都用胶片条微调；命名卡预览是缩略图
+    rationale: 评审要求命名卡保留微调；第二路播放器会顶满堆
+  - id: D5
+    decision: 推翻「命名卡只命名」。命名卡嵌入 Filmstrip，不新增 LoopVideo
+    rationale: round-1 人工反馈选择命名卡也保留微调，并要求连同堆风险一起处理
+    supersedes: D2-option-A
+  - id: D3
+    decision: 胶片格只用可见窗口的静态缩略图
+    rationale: 失败时主播放器仍能定位
+  - id: D4
+    decision: 播放头固定，胶片条滚动；慢拖按帧，快拖按秒
+    rationale: 与已确认的截取方案一致
+open_issues: []
+resolved_issues:
+  - 一帧按 33 毫秒
+  - 命名卡保留逐帧微调，预览用缩略图，不新增播放器
+  - 缩略图失败时可以只看主画面
+  - 旧时间轴只展示，不点击跳转
+spec_synced: true

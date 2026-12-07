@@ -1,7 +1,9 @@
 import type { Clip } from './types';
 
-/** 参考镜头最短时长：短于这个值的区间视为误触 */
-export const MIN_CLIP_MS = 800;
+/** 名义帧长。素材没有帧率字段时，逐帧和最短时长都按约 30fps。 */
+export const NOMINAL_FRAME_MS = 33;
+/** 参考镜头最短时长：短于一帧的区间不能保存 */
+export const MIN_CLIP_MS = NOMINAL_FRAME_MS;
 /** 允许区间末尾超出源视频时长的容差（视频元数据与解码时长常有几十毫秒差） */
 export const CLIP_END_TOLERANCE_MS = 50;
 
@@ -14,13 +16,19 @@ export const emptyRange = (): ClipRange => ({ startMs: 0, endMs: 0 });
 
 /**
  * 计算「截取此刻」的区间。
- * 规则（design.md 6.2 / 评审 Q5）：
- * - 已标记起点：区间 = [markStartMs, nowMs]
- * - 未标记起点：起点回退为上一次截取的终点（首个从 0 开始）
+ * 每段镜头的起点只来自这次「标记起点」，不沿用上一段的终点，所以多段可以盖住同一帧。
+ * 没标记起点时从 0 开始；界面在没标记时不会直接截取。
  */
-export function resolveCutRange(nowMs: number, markStartMs: number | null, lastEndMs: number): ClipRange {
-  const startMs = markStartMs ?? lastEndMs;
+export function resolveCutRange(nowMs: number, markStartMs: number | null): ClipRange {
+  const startMs = markStartMs ?? 0;
   return { startMs: Math.max(0, Math.round(startMs)), endMs: Math.max(0, Math.round(nowMs)) };
+}
+
+/** 起点和终点不分先后。覆盖的是两点之间的画面，两点落在同一帧时区间长度为 0。 */
+export function spanRange(range: ClipRange): ClipRange {
+  const a = Math.max(0, Math.round(range.startMs));
+  const b = Math.max(0, Math.round(range.endMs));
+  return a <= b ? { startMs: a, endMs: b } : { startMs: b, endMs: a };
 }
 
 export type RangeProblem = 'empty' | 'too-short' | 'negative' | 'out-of-bounds';
@@ -35,7 +43,7 @@ export function checkRange(range: ClipRange, durationMs: number): RangeCheck {
   const { startMs, endMs } = range;
   const duration = endMs - startMs;
   if (endMs <= startMs) return { ok: false, problem: 'negative', durationMs: duration };
-  if (duration < MIN_CLIP_MS) return { ok: false, problem: 'too-short', durationMs: duration };
+  if (duration < NOMINAL_FRAME_MS) return { ok: false, problem: 'too-short', durationMs: duration };
   if (startMs < 0 || endMs > durationMs + CLIP_END_TOLERANCE_MS) {
     return { ok: false, problem: 'out-of-bounds', durationMs: duration };
   }
@@ -57,6 +65,19 @@ export function reachedEnd(currentMs: number, endMs: number): boolean {
 
 export type TrimEdge = 'start' | 'end';
 
+/** 把时间移动一帧，并夹在视频范围内。 */
+export function stepFrame(ms: number, direction: -1 | 1, durationMs: number): number {
+  const duration = Math.max(0, Math.round(durationMs));
+  const next = Math.round(ms) + direction * NOMINAL_FRAME_MS;
+  return Math.max(0, Math.min(duration, next));
+}
+
+/** 慢拖按帧吸附，快拖按秒吸附。速度单位是像素/秒。 */
+export function snapUnit(ms: number, velocityPxPerSec: number): number {
+  if (!Number.isFinite(ms) || !Number.isFinite(velocityPxPerSec)) return NOMINAL_FRAME_MS;
+  return Math.abs(velocityPxPerSec) < 400 ? NOMINAL_FRAME_MS : 1000;
+}
+
 /**
  * 把手指的屏幕横坐标换成视频时间。
  * 用轨道在窗口中的起点，不用相对圆点的 locationX，避免向后拖时跳回 0 秒。
@@ -75,17 +96,13 @@ export function scrubMsFromPageX(
 
 /**
  * 拖动截取区间的一端。被拖的那一端停住，另一端不动。
- * 结果不会短于最短时长，也不会超出视频范围。
+ * 两端互不限制，可以落在同一帧；只夹在视频范围内。最短时长在保存时再校验。
  */
 export function moveTrimEdge(range: ClipRange, edge: TrimEdge, nextMs: number, durationMs: number): ClipRange {
   const duration = Math.max(0, Math.round(durationMs));
   const target = Math.max(0, Math.min(duration, Math.round(nextMs)));
-  if (edge === 'start') {
-    const maxStart = Math.max(0, Math.min(range.endMs - MIN_CLIP_MS, duration - MIN_CLIP_MS));
-    return { startMs: Math.min(target, maxStart), endMs: range.endMs };
-  }
-  const minEnd = Math.min(duration, range.startMs + MIN_CLIP_MS);
-  return { startMs: range.startMs, endMs: Math.max(target, minEnd) };
+  if (edge === 'start') return { startMs: target, endMs: range.endMs };
+  return { startMs: range.startMs, endMs: target };
 }
 
 /** 命名卡打开时不允许把参考视频点成继续播放。 */
