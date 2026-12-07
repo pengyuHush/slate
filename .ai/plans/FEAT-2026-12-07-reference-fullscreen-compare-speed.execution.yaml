@@ -1,0 +1,663 @@
+schema_version: execution/v1
+spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+version:
+  current: 0.1.0
+  target: 0.1.1
+  bump: patch
+  source: package.json
+iterations: []
+plan:
+  spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+  version:
+    current: 0.1.0
+    target: 0.1.1
+    bump: patch
+    source: package.json
+  status: APPROVED
+  approval:
+    approver: human
+    approved_at: 2026-12-07T08:06:30.000Z
+    comment: 用户在计划审批中选择批准并开始编码。
+  test_policy:
+    execution_mode: recommended
+    selected_by: human
+    selected_at: 2026-12-07T08:12:00.000Z
+    categories:
+      lint: auto
+      typecheck: auto
+      unit: auto
+      build: skipped
+      integration: skipped
+      e2e: human_run
+    external_side_effects: always_ask
+    note: 用户选择执行推荐测试。真机核对不在自动项里，需要单独确认。
+  estimate: 0.5d
+  cross_boundary: false
+  design_skipped: true
+  design_skip_reason: standard 且未显式开启 Design。交互已在 clarification context 里定死，只改拍摄页。
+  affected_repos:
+    - slate
+  affected_modules:
+    - app/plan/[planId]/shoot/[shotId].tsx
+    - src/components/LoopVideo.tsx
+    - src/__tests__/screens.rtest.tsx
+    - package.json
+    - app.json
+  acceptance_coverage:
+    - 进入拍摄页后参考视频铺满屏幕，操作浮在画面上：step-2
+    - 清屏后只留退出清屏和拍摄，退出后浮层恢复：step-2
+    - 倍速只作用于参考镜头，八档，默认 1x，离开或换镜头回 1x，相机往返保持：step-1、step-2
+    - 上滑拉出当前镜头素材，收起后不再挡住画面：step-2
+    - 仍用系统相机，仍循环镜头区间，不新增播放器：step-1、step-2
+  risk:
+    - 草稿教训 LESSON-2026-12-02-local-player-heap-cap：素材预览若再挂一路不限缓冲的播放器，会顶满 256MB 堆。本计划不新增播放器，预览继续复用 LoopVideo 的 PLAYER_BUFFER。
+    - 草稿教训 LESSON-2026-12-07-back-to-parent-use-dismissto：拍摄页返回必须继续 router.back()。不要为了全屏改成 replace 或 push。
+    - 全屏浮层和上滑抽屉的手感要在真机上看。Jest 只能确认控件文案还在。
+    - Context7 没有索引到 expo-video 58.0.14 的文档，返回的是当前文档。已用安装包 build/VideoPlayer.types.d.ts 核对：playbackRate 为 0 到 16 的数字，默认 1.0；preservesPitch 默认 true。
+  out_of_scope:
+    - 参考视频拆解、逐帧截取、镜头命名和标签
+    - 归档目录、zip 导出、计划本身
+    - 应用内录制，以及参考镜头和成片左右分屏
+    - 把倍速写入存储，或让已拍素材预览变速
+    - 改 ScreenShell 的其他页面
+  matched_lessons:
+    - LESSON-2026-12-02-local-player-heap-cap
+    - LESSON-2026-12-07-back-to-parent-use-dismissto
+  lesson_scan:
+    paths:
+      - .ai/knowledge/lessons/LESSON-2026-12-02-local-player-heap-cap.yaml
+      - .ai/knowledge/lessons/LESSON-2026-12-07-back-to-parent-use-dismissto.yaml
+      - .ai/knowledge/lessons/LESSON-2026-12-02-slider-locationx-jumps.yaml
+      - .ai/knowledge/lessons/LESSON-2026-12-01-delete-cascade-predicate.yaml
+    authority: draft
+    note: 两条相关教训的 authority 仍是 draft，不升成强制门禁。实施仍不新增播放器，返回不改成 replace。滑杆 locationX 和删除级联与本计划无关。
+  requirements_ref:
+    asset_manifest: .ai/spec-assets/FEAT-2026-12-07-reference-fullscreen-compare-speed/manifest.yaml
+    dsl_ssot: not_applicable
+    rep_design: not_applicable
+    rep_tasks: not_applicable
+    reason: 输入是对话里的拍摄页现状截图，不是 REP 交接。没有 DSL、设计包或任务包。截图映射到 step-2，用来对照现在的卡片布局。
+  knowledge_governance:
+    orchestrator:
+      repo: slate
+      repo_root: D:\slate
+      artifact_root: D:\slate\.ai
+      target_branch: main
+      overview_path: null
+    repo_targets:
+      - repo: slate
+        role: app
+        repo_root: D:\slate
+        artifact_root: D:\slate\.ai
+        target_branch: main
+        required: true
+        knowledge_path: .ai/knowledge/engineering/KNOWLEDGE-2026-12-01-fshot-shooting-plan-app.yaml
+        lesson_path: .ai/knowledge/lessons/LESSON-2026-12-02-local-player-heap-cap.yaml
+  implementation_steps:
+    - id: step-1
+      repo: slate
+      task: LoopVideo 增加 playbackRate，默认 1。播放器创建时和倍率变化时都写入 player.playbackRate。不改 PLAYER_BUFFER，不新建播放器，不改 preservesPitch。倍率只来自调用方。
+      files:
+        - src/components/LoopVideo.tsx
+      self_test:
+        - id: test-step-1
+          command_or_steps: npm run typecheck
+          expected: LoopVideo 的 playbackRate 能通过类型检查。安装包里的 playbackRate 是 number，八档都在 0 到 16 以内。
+          required: true
+      status: done
+      evidence: npm run typecheck 退出码 0。倍率写入放在 applyRate，避免组件里直接改 player。
+    - id: step-2
+      repo: slate
+      task: 拍摄页改为参考视频铺满屏幕。返回、下一个、进度、重看参考、提词、倍速和镜头文字浮在画面上，不改 ScreenShell 的其他页面。倍速按钮展开 0.25x 到 2x 的八档，只传给这一路参考 LoopVideo；页面状态初始为 1，不落库。清屏后只渲染「退出清屏」和「拍摄」，退出后恢复。上滑拉出当前镜头素材抽屉，下拉关闭；抽屉未打开时不占画面。拍摄仍走 captureVideo。返回仍是 router.back()。素材预览继续用现有 LoopVideo，不挂第三路播放器。
+      files:
+        - app/plan/[planId]/shoot/[shotId].tsx
+        - src/__tests__/screens.rtest.tsx
+      self_test:
+        - id: test-step-2-ui
+          command_or_steps: npm run test:ui -- --testPathPatterns=screens
+          expected: 拍摄页仍能渲染。能看到拍摄、下一个、清屏和 1x。清屏按钮的文案断言存在。素材列表默认不挡住画面；若列表未挂载，更新原先「素材 01 默认可见」的断言。
+          required: true
+        - id: test-step-2-device
+          command_or_steps: 真机打开拍摄页。确认参考镜头铺满；点清屏后只剩退出清屏和拍摄；退出后浮层回来。切换 0.5x 后参考变慢，打开系统相机再回来仍是 0.5x；进入下一个镜头是 1x。上滑能看到该镜头素材，收起后画面不被挡住。
+          expected: 与澄清结论一致。Web 只看布局，倍速和全屏手感以真机为准。
+          required: true
+          side_effect: device
+      status: done
+      evidence: 界面测试 20 条通过。2026-12-07 用户确认真机核对符合预期。
+    - id: step-3
+      repo: slate
+      task: 把 package.json 和 app.json 的 version 从 0.1.0 改为 0.1.1。不改其他依赖。
+      files:
+        - package.json
+        - app.json
+      self_test:
+        - id: test-step-3
+          command_or_steps: npm run typecheck && npm run lint && npm run test
+          expected: 两个 version 字段都是 0.1.1。类型、lint 和 vitest 通过。
+          required: true
+      status: done
+      evidence: typecheck、lint、vitest 均退出码 0。package.json 与 app.json 的 version 为 0.1.1。
+  self_test_plan:
+    - id: test-step-1
+      step: step-1
+      command_or_steps: npm run typecheck
+      expected: playbackRate 接入后类型通过。
+      required: true
+    - id: test-step-2-ui
+      step: step-2
+      command_or_steps: npm run test:ui -- --testPathPatterns=screens
+      expected: 拍摄页渲染出拍摄、下一个、清屏和 1x。
+      required: true
+    - id: test-step-2-device
+      step: step-2
+      command_or_steps: 真机核对全屏、清屏、倍速保持与重置、上滑素材。
+      expected: 与澄清结论一致。
+      required: true
+      side_effect: device
+    - id: test-step-3
+      step: step-3
+      command_or_steps: npm run typecheck && npm run lint && npm run test
+      expected: 版本号为 0.1.1，自动测试通过。
+      required: true
+    - id: lesson-player-heap
+      step: step-1
+      command_or_steps: 核对拍摄页和素材预览没有新的 useVideoPlayer，缓冲仍用 PLAYER_BUFFER。
+      expected: 同一屏幕播放器缓冲总和仍低于 256MB。
+      required: true
+      lesson: LESSON-2026-12-02-local-player-heap-cap
+    - id: lesson-back-navigation
+      step: step-2
+      command_or_steps: 核对拍摄页返回仍调用 router.back()，没有改成 replace 或 push。
+      expected: 全屏不改变现有返回栈。
+      required: true
+      lesson: LESSON-2026-12-07-back-to-parent-use-dismissto
+quality:
+  code:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+      stage: code
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - app.json
+        - app/plan/[planId]/shoot/[shotId].tsx
+        - package.json
+        - src/__tests__/screens.rtest.tsx
+        - src/components/LoopVideo.tsx
+      adapters:
+        - adapter_id: typescript-vue-quality
+          required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - app.json
+            - app/plan/[planId]/shoot/[shotId].tsx
+            - package.json
+            - src/__tests__/screens.rtest.tsx
+            - src/components/LoopVideo.tsx
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+      stage: code
+      adapter_results:
+        - adapter_api: quality-adapter/v1
+          stage: code
+          result: not_configured
+          checked_files: []
+          checks: []
+          findings: []
+          evidence:
+            - .ai/skills/registry.yaml 没有登记 typescript-vue-quality，质量清单把该适配器标为 not_configured。
+          blockers: []
+          residual_risks:
+            - 编码阶段已单独核对本次 diff。没有新增 any、ts-ignore 或未解释的非空断言。播放器倍率经 applyRate 写入。lint、typecheck、vitest 和 screens 测试已通过。
+  self_test:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+      stage: self_test
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - app.json
+        - app/plan/[planId]/shoot/[shotId].tsx
+        - package.json
+        - src/__tests__/screens.rtest.tsx
+        - src/components/LoopVideo.tsx
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - app.json
+            - app/plan/[planId]/shoot/[shotId].tsx
+            - package.json
+            - src/__tests__/screens.rtest.tsx
+            - src/components/LoopVideo.tsx
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+      stage: self_test
+      adapter_results:
+        - adapter_api: quality-adapter/v1
+          stage: self_test
+          result: not_configured
+          checked_files: []
+          checks: []
+          findings: []
+          evidence:
+            - .ai/skills/registry.yaml 没有登记 typescript-vue-quality，自测阶段适配器为 not_configured。
+          blockers: []
+          residual_risks:
+            - 自测已执行 lint、typecheck、vitest 和 screens 测试，并由用户确认真机结果符合预期。
+  review:
+    manifest:
+      schema_version: quality-execution-manifest/v1
+      spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+      stage: review
+      adapter_api: quality-adapter/v1
+      kdd_version: 0.3.0
+      changed_files:
+        - app.json
+        - app/plan/[planId]/shoot/[shotId].tsx
+        - package.json
+        - src/__tests__/screens.rtest.tsx
+        - src/components/LoopVideo.tsx
+      adapters:
+        - required: false
+          status: not_configured
+          reason: adapter missing from registry
+          skill_path: null
+          include:
+            - "**"
+          exclude: []
+          checked_files:
+            - app.json
+            - app/plan/[planId]/shoot/[shotId].tsx
+            - package.json
+            - src/__tests__/screens.rtest.tsx
+            - src/components/LoopVideo.tsx
+    results:
+      schema_version: quality-results/v1
+      spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+      stage: review
+      adapter_results:
+        - adapter_api: quality-adapter/v1
+          stage: review
+          result: not_configured
+          checked_files: []
+          checks: []
+          findings: []
+          evidence:
+            - .ai/skills/registry.yaml 没有登记 typescript-vue-quality，评审阶段适配器为 not_configured。
+          blockers: []
+          residual_risks:
+            - 通用评审已核对验收、范围、公共播放器默认倍速和测试证据。
+change_safety:
+  code:
+    schema_version: change-safety-result/v1
+    spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+    stage: code
+    result: not_configured
+    changed_files:
+      - app.json
+      - app/plan/[planId]/shoot/[shotId].tsx
+      - package.json
+      - src/__tests__/screens.rtest.tsx
+      - src/components/LoopVideo.tsx
+    approved_files: []
+    unplanned_files: []
+    protected_files: []
+    unapproved_protected_files: []
+    blockers: []
+    evidence:
+      - quality_profile.change_safety.enabled is not true
+  self_test:
+    schema_version: change-safety-result/v1
+    spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+    stage: self_test
+    result: not_configured
+    changed_files:
+      - app.json
+      - app/plan/[planId]/shoot/[shotId].tsx
+      - package.json
+      - src/__tests__/screens.rtest.tsx
+      - src/components/LoopVideo.tsx
+    approved_files: []
+    unplanned_files: []
+    protected_files: []
+    unapproved_protected_files: []
+    blockers: []
+    evidence:
+      - quality_profile.change_safety.enabled is not true
+  review:
+    schema_version: change-safety-result/v1
+    spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+    stage: review
+    result: not_configured
+    changed_files:
+      - app.json
+      - app/plan/[planId]/shoot/[shotId].tsx
+      - package.json
+      - src/__tests__/screens.rtest.tsx
+      - src/components/LoopVideo.tsx
+    approved_files: []
+    unplanned_files: []
+    protected_files: []
+    unapproved_protected_files: []
+    blockers: []
+    evidence:
+      - quality_profile.change_safety.enabled is not true
+self_test:
+  result: pass
+  evidence_level: mixed
+  waived_items: []
+  risk_acceptor: null
+  git_range: 业务改动仍是 app.json、package.json、拍摄页、LoopVideo、screens.rtest.tsx，与计划一致。
+  checks:
+    - id: lint
+      kind: lint
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npm run lint 退出码 0。
+      skip_reason: null
+    - id: typecheck
+      kind: typecheck
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npm run typecheck 退出码 0。
+      skip_reason: null
+    - id: unit
+      kind: unit
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npm run test 退出码 0，vitest 11 个文件 97 条通过。
+      skip_reason: null
+    - id: test-step-2-ui
+      kind: unit
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: npm run test:ui -- --testPathPatterns=screens 退出码 0，20 条通过。覆盖清屏、0.5x 和上滑素材入口。
+      skip_reason: null
+    - id: lesson-player-heap
+      kind: unit
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: 拍摄页没有新的 useVideoPlayer。预览仍用 LoopVideo，缓冲常量未改。
+      skip_reason: null
+    - id: lesson-back-navigation
+      kind: unit
+      required: true
+      execution: auto
+      side_effect: none
+      result: pass
+      evidence: 拍摄页返回是 router.back()。下一个镜头仍是原来的 replace。
+      skip_reason: null
+    - id: test-step-2-device
+      kind: e2e
+      required: true
+      execution: human_run
+      side_effect: device
+      result: pass
+      evidence: 2026-12-07 用户确认真机核对符合预期，全屏、清屏、倍速和上滑素材与澄清结论一致。
+      skip_reason: null
+    - id: build
+      kind: build
+      required: false
+      execution: skipped
+      side_effect: none
+      result: skipped
+      evidence: null
+      skip_reason: 推荐测试不含完整构建。本次没有改构建配置。
+trace_review:
+  selection: selected
+  manifest:
+    schema_version: impact-trace-manifest/v1
+    spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+    api: impact-trace/v1
+    changed_files:
+      - app.json
+      - app/plan/[planId]/shoot/[shotId].tsx
+      - package.json
+      - src/__tests__/screens.rtest.tsx
+      - src/components/LoopVideo.tsx
+    detected_languages:
+      - typescript
+    risk_level: high
+    risk_triggers:
+      - id: dependency
+        severity: high
+        files:
+          - package.json
+      - id: shared-state
+        severity: medium
+        files:
+          - src/components/LoopVideo.tsx
+    required_analysis:
+      - changed-symbols
+      - callers-and-importers
+      - public-contracts
+      - affected-tests
+  result:
+    schema_version: impact-trace-result/v1
+    api: impact-trace/v1
+    spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+    result: clean
+    analyzed_files:
+      - app.json
+      - app/plan/[planId]/shoot/[shotId].tsx
+      - package.json
+      - src/__tests__/screens.rtest.tsx
+      - src/components/LoopVideo.tsx
+      - app/plan/[planId]/reference/[refId].tsx
+      - app/(tabs)/materials.tsx
+      - src/__tests__/navStack.rtest.tsx
+    changed_symbols:
+      - LoopVideo
+      - LoopVideoProps.playbackRate
+      - applyRate
+    affected_modules:
+      - app/plan/[planId]/reference/[refId].tsx
+      - app/(tabs)/materials.tsx
+      - src/__tests__/navStack.rtest.tsx
+    findings: []
+    suggested_regressions:
+      - 打开参考视频拆解页，确认原视频仍按 1 倍播放，入点和出点行为不变。
+      - 在素材页打开一条预览，确认播放速度仍是 1 倍。
+    residual_risks:
+      - 影响清单因 package.json 文件名把这次改动标成依赖风险。实际 diff 只把 version 从 0.1.0 改成 0.1.1，依赖没有变化。
+      - 拆解页和素材页没有传入 playbackRate。LoopVideo 默认写入 1，与 expo-video 原来的默认 1.0 相同。导航测试 4 条已通过。
+review:
+  result: pass
+  reviewed_at: 2026-12-07T08:20:00.000Z
+  acceptance_results:
+    - id: AC-1
+      result: pass
+      evidence: 拍摄页参考视频使用 cover 铺满屏幕，操作改为浮层。用户确认真机符合预期。
+    - id: AC-2
+      result: pass
+      evidence: 清屏后只渲染退出清屏和拍摄。界面测试与真机确认都覆盖了退出后浮层恢复。
+    - id: AC-3
+      result: pass
+      evidence: 八档倍率只传给参考 LoopVideo，状态初始为 1，不落库。换镜头会重新挂载。用户确认 0.5x 在相机往返后保持，下一镜头回到 1x。
+    - id: AC-4
+      result: pass
+      evidence: 素材列表默认不挂载，上滑或点击入口打开。用户确认收起后不再挡住画面。
+    - id: AC-5
+      result: pass
+      evidence: 拍摄仍调用 captureVideo。预览不传 playbackRate。没有新增 useVideoPlayer。
+  core_checks:
+    - id: scope
+      result: pass
+      evidence: git diff 业务文件是 app.json、package.json、拍摄页、LoopVideo、screens.rtest.tsx，与计划 files 一致。
+    - id: logic
+      result: pass
+      evidence: 返回仍是 router.back()。素材预览不跟随参考倍速。
+    - id: errors
+      result: pass
+      evidence: 拍摄失败仍走原有权限处理和 Alert。
+    - id: public-api
+      result: pass
+      evidence: playbackRate 可选且默认 1。拆解页和素材页调用处未改。
+    - id: security
+      result: pass
+      evidence: 没有新增权限、日志或敏感数据。
+    - id: performance
+      result: pass
+      evidence: 未发现明显性能问题。素材列表关闭时不挂载。没有新播放器。
+    - id: tests
+      result: pass
+      evidence: screens 20 条、vitest 97 条、navStack 4 条通过。真机由用户确认。
+    - id: redundancy
+      result: pass
+      evidence: 无调试日志、死代码或无关格式化。
+    - id: encoding
+      result: pass
+      evidence: 改动文件没有 ??? 或中文乱码。
+  quality_skill_results:
+    - adapter_id: typescript-vue-quality
+      result: not_configured
+      evidence: 仓库 registry 没有登记该适配器。通用审查已核对类型、订阅释放和本次 diff。
+  blockers: []
+  residual_risks:
+    - 清单把 package.json 标成依赖风险。实际只改了版本号。
+    - 拆解页和素材页仍以默认 1 倍播放，导航测试已通过，尚未在真机单独再看这两页。
+value_assessment:
+  schema_version: knowledge-value/v2
+  difficulty: standard
+  dimensions:
+    business_impact:
+      score: 2
+      evidence: 拍摄页是对照拍摄的主流程，全屏、清屏和倍速直接改变用户怎么看参考镜头。
+    reuse_scope:
+      score: 2
+      evidence: playbackRate 加在共享的 LoopVideo 上，同仓拆解页和素材预览都能复用，目前只有拍摄页传入非默认值。
+    technical_novelty:
+      score: 1
+      evidence: 播放器属性不能在组件里直接改，倍率写入沿用 applyPlay 那种函数，避免 React Compiler 拦住。
+    recurrence_risk:
+      score: 1
+      evidence: 以后再给播放器加属性时，可能再次在组件里直接赋值而被编译器拒绝。
+    contract_scope:
+      score: 1
+      evidence: LoopVideoProps 增加可选 playbackRate，默认 1。没有跨仓 API 或数据格式变化。
+    evidence_quality:
+      score: 1
+      evidence: 有 diff、自动测试、评审记录，以及用户真机确认符合预期。
+    durability:
+      score: 2
+      evidence: 全屏对照和八档倍速是拍摄页的持续行为，不是临时绕过。
+    duplication_penalty:
+      score: 0
+      evidence: 已有教训覆盖播放器堆和返回栈，没有覆盖全屏清屏和倍速。
+  total: 10
+  mandatory_review: false
+  assessed_at: 2026-12-07T08:20:00.000Z
+  assessed_by: ai
+decisions:
+  knowledge:
+    schema_version: document-decision/v1
+    spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+    document_type: engineering
+    action: create
+    reason: 用户选择新建工程知识。评分 10 分，全屏对照、清屏和八档倍速没有被已有播放器堆或返回栈知识覆盖。
+    target: .ai/knowledge/engineering/FEAT-2026-12-07-reference-fullscreen-compare-speed.yaml
+    sources:
+      - .ai/knowledge/lessons/LESSON-2026-12-02-local-player-heap-cap.yaml
+      - .ai/knowledge/lessons/LESSON-2026-12-07-back-to-parent-use-dismissto.yaml
+    evidence:
+      - npm run test:ui -- --testPathPatterns=screens：20 passed
+      - Review result pass，影响溯源 result clean
+      - 2026-12-07 用户确认真机核对符合预期
+    decided_by: human
+    decided_at: 2026-12-07T08:25:00.000Z
+    override_reason: null
+  lesson:
+    schema_version: document-decision/v1
+    spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+    document_type: lesson
+    action: skip
+    reason: 用户选择跳过教训。全屏、清屏和倍速已经写进工程知识，不再另写预防清单。
+    target: null
+    sources:
+      - .ai/knowledge/lessons/LESSON-2026-12-02-local-player-heap-cap.yaml
+      - .ai/knowledge/lessons/LESSON-2026-12-07-back-to-parent-use-dismissto.yaml
+    evidence:
+      - 用户在教训决策中选择跳过，工程知识已经够用
+      - 评分 10，推荐新建；复发风险为 1，不升成规则
+    decided_by: human
+    decided_at: 2026-12-07T08:18:00.000Z
+    override_reason: 评分 10 推荐新建教训，用户明确选择跳过，认为工程知识已经够用。
+  lesson_eligibility:
+    eligible: true
+    reason: 根因明确，可以写成两条检查：播放器属性不要在组件里直接赋值；playbackRate 默认 1，避免其他页面被带上倍速。用户选择不落盘。
+  document:
+    schema_version: document-decision/v1
+    spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+    document_type: feature
+    action: update
+    reason: 功能说明仍把拍摄页写成常驻素材列表，没有全屏、清屏和八档倍速。仓库没有 docs/architecture.md 或 docs/api.md。
+    target: .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+    sources:
+      - .ai/knowledge/engineering/FEAT-2026-12-07-reference-fullscreen-compare-speed.yaml
+    evidence:
+      - 拍摄页成功路径已改为参考全屏、清屏只留退出清屏和拍摄、倍速只作用于参考 LoopVideo。
+    decided_by: slate-2026-12-07
+    decided_at: 2026-12-07T08:18:00.000Z
+    override_reason: null
+closure:
+  mode: apply
+  delete: []
+  archive: []
+  excluded_from_commit:
+    - .ai/state/sessions/
+    - .ai/state/leases/
+    - .ai/state/locks/
+    - .ai/state/_active.json
+  status: CLOSURE_READY
+commit_finalize:
+  message: |-
+    feat(slate): 拍摄页参考镜头全屏对照并可调节倍速
+
+    进入拍摄页后参考片段铺满屏幕，方便和自己拍的画面对照。清屏只留退出清屏和拍摄。倍速只作用于参考视频，离开本页或换镜头回到 1 倍。
+  diff_fingerprint: sha256:c4e666576f9b89fef542c66c77907a0d6794f2fdacacec2a6ba6f7321a7000f9
+  included_paths:
+    - .ai/clarification/FEAT-2026-12-07-reference-fullscreen-compare-speed.context.yaml
+    - .ai/knowledge/engineering/FEAT-2026-12-07-reference-fullscreen-compare-speed.yaml
+    - .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+    - .ai/notes/FEAT-2026-12-07-reference-fullscreen-compare-speed.note.md
+    - .ai/plans/FEAT-2026-12-07-reference-fullscreen-compare-speed.execution.yaml
+    - .ai/spec-assets/FEAT-2026-12-07-reference-fullscreen-compare-speed/manifest.yaml
+    - .ai/spec-assets/FEAT-2026-12-07-reference-fullscreen-compare-speed/screenshots/shoot-page-current.jpg
+    - .ai/specs/FEAT-2026-12-07-reference-fullscreen-compare-speed.yaml
+    - .ai/state/FEAT-2026-12-07-reference-fullscreen-compare-speed.state.json
+    - app.json
+    - app/plan/[planId]/shoot/[shotId].tsx
+    - package.json
+    - src/__tests__/screens.rtest.tsx
+    - src/components/LoopVideo.tsx
+  excluded_paths:
+    - .ai/state/_active.json
+    - .ai/state/sessions/
+    - .ai/state/leases/
+    - .ai/state/locks/
+  status: valid

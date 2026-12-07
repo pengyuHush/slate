@@ -3,7 +3,7 @@
     "name": "成片",
     "slug": "slate",
     "scheme": "slate",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0C0C0E",

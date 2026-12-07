@@ -1,0 +1,96 @@
+schema_version: kdd-knowledge/v1
+id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+version: 0.1.1
+title: 拍摄页参考镜头全屏对照，可清屏并调节倍速
+document_type: engineering
+summary: 进入拍摄页后参考镜头铺满屏幕，原有按钮浮在画面上。清屏只留「退出清屏」和「拍摄」。参考视频有八档倍速，默认 1 倍，离开本页或换镜头回到 1 倍；打开系统相机再回来保持当前倍速。素材列表改为上滑打开，预览不跟倍速。
+what_happened: |
+  拍摄页原来把参考镜头放在卡片里。进入页面后，参考片段改为 contentFit cover 铺满屏幕，返回、进度点、下一个、倍速、清屏、重看、拍摄、提词和标题都浮在画面上。缺计划或缺镜头时仍走 ScreenShell，成功路径不改公共顶栏。
+  清屏关掉返回、下一个、重看、提词、倍速、标题和素材抽屉，只留「退出清屏」和「拍摄」。退出清屏后浮层恢复。暂停时画面中央仍可出现短暂的播放标记。
+  倍速档位是 0.25、0.5、0.75、1、1.25、1.5、1.75、2，只作用于本镜头的参考 LoopVideo。倍率存在页面状态里，不写入存储。离开拍摄页或切换镜头会重新挂载，回到 1 倍。打开系统相机再返回时组件还在，倍率保持。素材预览的 LoopVideo 不传 playbackRate，仍是 1 倍。
+  expo-video 58.0.14 的 VideoPlayer.playbackRate 是 0 到 16 的数字，默认 1，preservesPitch 保持默认 true。React Compiler 不允许在组件里直接写 player.playbackRate，所以和 applyPlay 一样放到 applyRate，在 useVideoPlayer 初始化和 playbackRate 变化的 effect 里调用。缓冲上限仍是 32MB，没有新增第二路播放器。
+  素材列表默认不挂载。底部「上滑看素材」和上滑手势打开当前镜头的素材抽屉，下滑把手或清屏会关掉。循环区间仍是镜头的 startMs 到 endMs。拍摄仍调用系统相机。返回仍是 router.back()，下一个镜头和归档仍是原来的 router.replace。
+  版本号从 0.1.0 改为 0.1.1，只改 package.json 和 app.json 的 version 字段。
+modules:
+  - src/components/LoopVideo.tsx
+  - app/plan/[planId]/shoot/[shotId].tsx
+repos:
+  - slate
+symbols:
+  - src/components/LoopVideo.tsx#applyRate
+  - src/components/LoopVideo.tsx#LoopVideo
+  - app/plan/[planId]/shoot/[shotId].tsx#ShootScreen
+contracts:
+  - LoopVideoProps 增加可选 playbackRate，默认 1。未传入的拆解页和素材预览保持 1 倍。
+  - 拍摄页清屏只保留「退出清屏」和「拍摄」。
+  - 倍速只存在当前拍摄页内存中，不持久化。
+tags:
+  - shoot-page
+  - fullscreen
+  - playback-rate
+authority: draft
+valid_from: 0.1.1
+valid_until: null
+supersedes: []
+refs:
+  - .ai/specs/FEAT-2026-12-07-reference-fullscreen-compare-speed.yaml
+  - .ai/notes/FEAT-2026-12-07-reference-fullscreen-compare-speed.note.md
+  - .ai/plans/FEAT-2026-12-07-reference-fullscreen-compare-speed.execution.yaml
+evidence:
+  - npm run test：vitest 11 files，97 tests passed
+  - npm run test:ui -- --testPathPatterns=screens：20 passed
+  - npm run test:ui -- --testPathPatterns=navStack：4 passed
+  - npm run lint 与 npm run typecheck 退出码 0
+  - Review result pass。影响溯源 result clean
+  - 2026-12-07 用户确认真机核对符合预期
+content_hash: sha256:88f3acace731d5a63b1a225c3f1cf3bc0e5adf83f100f1ecb314289ab87de208
+scope: single-repo
+provenance:
+  spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+  repo: slate
+  branch: main
+  commit: null
+  target_branch: main
+  merged_to_target: false
+  reviewed_at: 2026-12-07T08:20:00.000Z
+  reviewed_by: ai
+  confirmation_blocker: 业务代码和这份知识都还没有提交，不能确认到 main。
+value_assessment:
+  schema_version: knowledge-value/v2
+  difficulty: standard
+  dimensions:
+    business_impact:
+      score: 2
+      evidence: 拍摄页是对照拍摄的主流程，全屏、清屏和倍速直接改变用户怎么看参考镜头。
+    reuse_scope:
+      score: 2
+      evidence: playbackRate 加在共享的 LoopVideo 上，同仓拆解页和素材预览都能复用，目前只有拍摄页传入非默认值。
+    technical_novelty:
+      score: 1
+      evidence: 播放器属性不能在组件里直接改，倍率写入沿用 applyPlay 那种函数，避免 React Compiler 拦住。
+    recurrence_risk:
+      score: 1
+      evidence: 以后再给播放器加属性时，可能再次在组件里直接赋值而被编译器拒绝。
+    contract_scope:
+      score: 1
+      evidence: LoopVideoProps 增加可选 playbackRate，默认 1。没有跨仓 API 或数据格式变化。
+    evidence_quality:
+      score: 1
+      evidence: 有 diff、自动测试、评审记录，以及用户真机确认符合预期。
+    durability:
+      score: 2
+      evidence: 全屏对照和八档倍速是拍摄页的持续行为，不是临时绕过。
+    duplication_penalty:
+      score: 0
+      evidence: 已有教训覆盖播放器堆和返回栈，没有覆盖全屏清屏和倍速。
+  total: 10
+  mandatory_review: false
+  assessed_at: 2026-12-07T08:20:00.000Z
+  assessed_by: ai
+source:
+  code_note: .ai/notes/FEAT-2026-12-07-reference-fullscreen-compare-speed.note.md
+  self_test: .ai/plans/FEAT-2026-12-07-reference-fullscreen-compare-speed.execution.yaml
+  review: .ai/plans/FEAT-2026-12-07-reference-fullscreen-compare-speed.execution.yaml
+orchestrator_ref: null
+repo_facts: []

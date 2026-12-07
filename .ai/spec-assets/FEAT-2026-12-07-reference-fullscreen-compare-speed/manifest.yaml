@@ -1,0 +1,35 @@
+schema_version: spec-assets/v1
+spec_id: FEAT-2026-12-07-reference-fullscreen-compare-speed
+version: 0.1.1
+created_at: 2026-12-07T08:10:00.000Z
+updated_at: 2026-12-07T08:10:00.000Z
+status: active
+source:
+  channel: conversation
+  owner: wupen
+  original_refs:
+    - conversation attachment image.jpg
+    - C:\Users\wupen\.cursor\projects\d-slate\assets\37665c0ff83cfa6efe6707d23f0882e2-6667e11f-9a32-463a-88cb-20b9a3f293ad.jpg
+materials:
+  - id: asset-1
+    type: screenshot
+    path: screenshots/shoot-page-current.jpg
+    title: 当前拍摄页
+    version: 2026-12-07
+    status: active
+    summary: |
+      拍摄页现状截图。参考镜头在画面中部的卡片里循环播放，底部有重看参考、拍摄和提词。
+      顶部有返回、镜头进度和下一个。画面上有参考镜头、时长和镜头名称。
+      这是现状对照，不是目标设计稿。目标全屏、清屏和倍速的交互还在澄清。
+    must_read: true
+    used_by:
+      - spec
+      - clarification
+    notes: |
+      分类：内部。产品界面截图，无账号口令。
+      参考视频画面里能看到第三方平台水印，水印不是本需求的功能要求，不得据此扩展范围。
+open_questions:
+  - 全屏是进入拍摄页就铺满，还是保留素材区，或点按后才进入
+  - 清屏时藏哪些按钮
+  - 倍速是否只作用于参考镜头，离开页面后是否回到 1x
+  - 全屏后该镜头素材列表从哪里看

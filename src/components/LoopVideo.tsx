@@ -25,6 +25,10 @@ function applyPause(player: VideoPlayer): void {
   player.pause();
 }
 
+function applyRate(player: VideoPlayer, rate: number): void {
+  player.playbackRate = rate;
+}
+
 export interface LoopVideoHandle {
   player: VideoPlayer;
   seekTo: (ms: number) => void;
@@ -44,6 +48,8 @@ export interface LoopVideoProps {
   handleRef?: React.Ref<LoopVideoHandle>;
   /** 关闭循环守卫（拆解页需要自由播放） */
   loopRange?: boolean;
+  /** 参考镜头倍速。0 到 16，默认 1。不改变音调校正。 */
+  playbackRate?: number;
 }
 
 /**
@@ -60,6 +66,7 @@ export function LoopVideo({
   onTimeUpdate,
   handleRef,
   loopRange = true,
+  playbackRate = 1,
 }: LoopVideoProps) {
   const rangeRef = useRef({ startMs, endMs, loopRange });
   const timeCallbackRef = useRef(onTimeUpdate);
@@ -69,6 +76,7 @@ export function LoopVideo({
     p.bufferOptions = PLAYER_BUFFER;
     p.timeUpdateEventInterval = 0.1;
     p.loop = false;
+    applyRate(p, playbackRate);
     p.currentTime = startMs / 1000;
     if (autoPlay) p.play();
   });
@@ -118,6 +126,10 @@ export function LoopVideo({
     seek(startMs);
     if (autoPlay) applyPlay(player);
   }, [player, seek, startMs, autoPlay]);
+
+  useEffect(() => {
+    applyRate(player, playbackRate);
+  }, [player, playbackRate]);
 
   // 被新页面盖住的屏幕仍然挂载，不暂停就会在后台继续出声
   const resumeOnFocusRef = useRef(false);

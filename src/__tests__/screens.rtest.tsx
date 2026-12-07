@@ -226,14 +226,43 @@ describe('选择参考镜头', () => {
 });
 
 describe('拍摄执行', () => {
-  it('渲染参考循环、录制按钮与该镜头素材', async () => {
+  it('全屏浮层默认可见，素材列表先收起', async () => {
     setDb(seed());
     routerMock.__setParams({ planId: 'p1', shotId: 's1' });
     const view = await render(<ShootScreen />);
     expect(view.getByText(/镜头 01 · 开场 · 切菜特写/)).toBeTruthy();
     expect(view.getByText('拍摄 · 打开原相机')).toBeTruthy();
-    expect(view.getByText(/素材 01/)).toBeTruthy();
     expect(view.getByText('下一个')).toBeTruthy();
+    expect(view.getByText('清屏')).toBeTruthy();
+    expect(view.getByLabelText('播放倍速')).toBeTruthy();
+    expect(view.getByText('1x')).toBeTruthy();
+    expect(view.queryByText(/素材 01/)).toBeNull();
+
+    await fireEvent.press(view.getByLabelText('上滑看素材'));
+    expect(view.getByText(/素材 01/)).toBeTruthy();
+  });
+
+  it('清屏只留退出和拍摄，倍速只改参考镜头的显示', async () => {
+    setDb(seed());
+    routerMock.__setParams({ planId: 'p1', shotId: 's1' });
+    const view = await render(<ShootScreen />);
+
+    await fireEvent.press(view.getByLabelText('播放倍速'));
+    await fireEvent.press(view.getByLabelText('倍速 0.5x'));
+    expect(view.getByText('0.5x')).toBeTruthy();
+    expect(view.queryByLabelText('倍速 1x')).toBeNull();
+
+    await fireEvent.press(view.getByLabelText('清屏播放'));
+    expect(view.getByText('退出清屏')).toBeTruthy();
+    expect(view.getByText('拍摄 · 打开原相机')).toBeTruthy();
+    expect(view.queryByText('下一个')).toBeNull();
+    expect(view.queryByText('重看参考')).toBeNull();
+    expect(view.queryByText('提词')).toBeNull();
+    expect(view.queryByLabelText('播放倍速')).toBeNull();
+
+    await fireEvent.press(view.getByLabelText('退出清屏'));
+    expect(view.getByText('下一个')).toBeTruthy();
+    expect(view.getByText('0.5x')).toBeTruthy();
   });
 
   it('镜头不存在时渲染兜底', async () => {
