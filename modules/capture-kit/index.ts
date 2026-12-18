@@ -54,6 +54,7 @@ export interface CapturePreviewHandle {
 }
 
 interface CaptureKitNativeModule {
+  saveToGallery(uri: string): Promise<void>;
   recordWithSystemCamera(): Promise<RecordedVideo | null>;
   getCaptureFormats(): Promise<{ formats: CaptureFormat[]; defaultFormatId: string | null }>;
   requestPermissions(): Promise<boolean>;

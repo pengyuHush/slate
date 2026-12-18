@@ -12,7 +12,7 @@ import { Teleprompter } from '../../../../src/components/Teleprompter';
 import { CAPTURE_ENTRY_LABELS } from '../../../../src/lib/originalImport';
 import { formatDuration } from '../../../../src/domain/format';
 import { planShots } from '../../../../src/domain/shot';
-import { CAPTURE_ERROR_MESSAGES, recordWithSystemCamera, toCaptureError } from '../../../../src/lib/capture';
+import { CAPTURE_ERROR_MESSAGES, recordWithSystemCamera, saveRecordingToGallery, toCaptureError } from '../../../../src/lib/capture';
 import { handlePermissionError } from '../../../../src/lib/permission-alert';
 import { pickVideosFromLibrary } from '../../../../src/lib/video';
 import { useStore } from '../../../../src/store';
@@ -129,6 +129,13 @@ export default function ShootScreen() {
         const result = await addMaterials(shot.id, [{ ...video, sizeBytes: video.fileSize }]);
         if (result.added.length === 0) {
           Alert.alert('拍摄失败', '这段视频没有存进当前镜头，请重试');
+          return;
+        }
+        setMaterialsOpen(true);
+        try {
+          await saveRecordingToGallery(video.uri);
+        } catch {
+          Alert.alert('未能保存到手机相册', '视频已保存在当前镜头中，可在素材列表播放。请检查手机存储空间和权限。');
         }
       } finally {
         try {
@@ -139,8 +146,10 @@ export default function ShootScreen() {
         }
       }
     } catch (error) {
-      const mapped = toCaptureError(error);
-      Alert.alert('拍摄失败', CAPTURE_ERROR_MESSAGES[mapped.code] ?? mapped.message);
+      if (!handlePermissionError(error)) {
+        const mapped = toCaptureError(error);
+        Alert.alert('拍摄失败', CAPTURE_ERROR_MESSAGES[mapped.code] ?? mapped.message);
+      }
     } finally {
       setOpeningCamera(false);
       if (!resumeOnReturn.current) {

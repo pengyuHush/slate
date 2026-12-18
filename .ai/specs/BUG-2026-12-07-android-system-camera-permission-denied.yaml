@@ -1,0 +1,36 @@
+id: BUG-2026-12-07-android-system-camera-permission-denied
+version: 0.2.0
+title: Android 点击去拍摄误报没有可用的系统相机
+type: bug
+priority: P1
+status: IN_PROGRESS
+tags: [capture, capture-kit, AndroidManifest, CAMERA, ACTION_VIDEO_CAPTURE]
+reporter: human
+created: 2026-12-07
+difficulty:
+  level: standard
+  decided_by: human
+  reason: 涉及 Android 运行时权限、原生相机启动异常映射和拍摄页错误反馈
+description: |
+  在 Xiaomi 17 / HyperOS 4、APK 0.2.0 / versionCode 3 上，每次点击拍摄页的
+  “去拍摄”都会弹出“没有可用的系统相机，请改用相册选取”。系统自带相机单独录像正常。
+  真机日志显示 ACTION_VIDEO_CAPTURE 已解析到 com.android.camera/.OneShotVideoCapture，
+  但 ActivityTaskManager 因 App 的 android.permission.CAMERA 为 granted=false 拒绝启动。
+  原生代码把 SecurityException 一律映射为 no-camera-app，进一步掩盖了权限根因。
+acceptance_criteria:
+  - 首次点击去拍摄时申请 Android CAMERA 运行时权限
+  - 授权后正常打开系统相机并可返回录制文件
+  - 拒绝权限时显示带“去设置”的权限提示，且相册入口保持可用
+  - ActivityNotFoundException 才提示没有系统相机，SecurityException 不得映射为 no-camera-app
+related:
+  repos: [main]
+target:
+  repo: main
+  repo_root: D:/slate
+  artifact_root: D:/slate/.ai
+constraints:
+  architecture_consistency:
+    mode: default
+    activated_by: none
+inputs:
+  attachments: []

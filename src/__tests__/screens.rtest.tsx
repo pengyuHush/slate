@@ -19,6 +19,8 @@ import LibraryScreen from '../../app/(tabs)/library';
 import MaterialsScreen from '../../app/(tabs)/materials';
 import MeScreen from '../../app/(tabs)/me';
 import { pickVideoFromLibrary } from '../lib/video';
+import * as captureApi from '../lib/capture';
+import { Alert, Platform } from 'react-native';
 
 jest.mock('../lib/video', () => {
   const actual = jest.requireActual('../lib/video') as typeof import('../lib/video');
@@ -278,6 +280,41 @@ describe('选择参考镜头', () => {
 });
 
 describe('拍摄执行', () => {
+  it.each(['成功', '失败', '取消'])('Android 相册保存%s时处理当前镜头素材', async (mode) => {
+    const os = Platform.OS;
+    const original = useStore.getState().addMaterials;
+    const db = seed();
+    const video = { uri: 'file:///cache/capture/test.mp4', fileName: 'test.mp4', fileSize: 123,
+      durationMs: 1000, width: 720, height: 1280, codec: 'h264' as const };
+    try {
+      Platform.OS = 'android';
+      setDb(db);
+      const add = jest.fn<typeof original>().mockResolvedValue({ added: [db.materials[0]], failed: 0 });
+      useStore.setState({ addMaterials: add });
+      routerMock.__setParams({ planId: 'p1', shotId: 's1' });
+      jest.spyOn(captureApi, 'recordWithSystemCamera').mockResolvedValue(mode === '取消' ? null : video);
+      const save = jest.spyOn(captureApi, 'saveRecordingToGallery').mockResolvedValue(undefined);
+      if (mode === '失败') save.mockRejectedValueOnce(new Error('disk full'));
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+      const view = await render(<ShootScreen />);
+      await fireEvent.press(view.getByText('去拍摄'));
+      if (mode === '取消') {
+        expect(add).not.toHaveBeenCalled();
+        expect(save).not.toHaveBeenCalled();
+        expect(view.queryByText(/素材 01/)).toBeNull();
+      } else {
+        expect(add).toHaveBeenCalledWith('s1', [{ ...video, sizeBytes: 123 }]);
+        expect(save).toHaveBeenCalledWith(video.uri);
+        expect(view.getByText(/素材 01/)).toBeTruthy();
+      }
+      if (mode === '失败') expect(alert).toHaveBeenCalledWith('未能保存到手机相册', expect.any(String));
+      else expect(alert).not.toHaveBeenCalled();
+    } finally {
+      Platform.OS = os;
+      useStore.setState({ addMaterials: original });
+      jest.restoreAllMocks();
+    }
+  });
   it('全屏浮层默认可见，素材列表先收起', async () => {
     setDb(seed());
     routerMock.__setParams({ planId: 'p1', shotId: 's1' });

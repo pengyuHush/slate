@@ -1,0 +1,22 @@
+spec_id: BUG-2026-12-07-android-system-camera-permission-denied
+root_cause: |
+  Android 系统相机 Activity 存在，但应用未申请 CAMERA 运行时权限。系统抛出
+  SecurityException，原生 catch 将其错误映射为 no-camera-app，导致用户看到
+  “没有可用的系统相机”。
+affected_repos: [main]
+affected_modules: [capture, capture-kit, permission-alert]
+risk:
+  - 未申请权限时仍应保留相册入口
+  - 部分 OEM 可能无需调用方 CAMERA 权限，但统一申请不改变已授权用户行为
+implementation_steps:
+  - main: Android 请求 CAMERA 运行时权限，拒绝时抛 PermissionDeniedError
+  - main: 拍摄页复用权限去设置弹窗，仅其余异常进入拍摄失败提示
+  - main: capture-kit Manifest 显式声明 CAMERA，并区分 ActivityNotFound 与 SecurityException
+self_test_plan:
+  - Android 单元测试覆盖授权、拒绝和原生调用顺序
+  - npm run typecheck
+  - npm run lint
+  - npm test
+  - Xiaomi 17 / HyperOS 4 真机验证权限弹窗、系统相机回传和相册回退
+matched_lessons: []
+status: IN_PROGRESS

@@ -2,6 +2,10 @@ package expo.modules.capturekit
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.ContentValues
+import android.os.Build
+import android.os.Environment
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -24,6 +28,43 @@ class CaptureKitModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("CaptureKit")
+
+    AsyncFunction("saveToGallery") { uri: String ->
+      val context = requireNotNull(appContext.reactContext)
+      val source = File(requireNotNull(Uri.parse(uri).path)).canonicalFile
+      require(source.parentFile == File(context.cacheDir, "capture").canonicalFile)
+      val size = source.length()
+      require(size > 0 && source.isFile)
+      val resolver = context.contentResolver
+      val name = "Slate-${source.name}"
+      val values = ContentValues().apply {
+        put(MediaStore.Video.Media.DISPLAY_NAME, name)
+        put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+        if (Build.VERSION.SDK_INT >= 29) {
+          put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Slate/")
+          put(MediaStore.Video.Media.IS_PENDING, 1)
+        } else {
+          @Suppress("DEPRECATION")
+          val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Slate")
+          check(dir.mkdirs() || dir.isDirectory)
+          put(MediaStore.Video.Media.DATA, File(dir, name).absolutePath)
+        }
+      }
+      val target = checkNotNull(resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values))
+      try {
+        checkNotNull(resolver.openOutputStream(target)).use { out ->
+          source.inputStream().use { input -> check(input.copyTo(out) == size) }
+        }
+        val published = ContentValues().apply {
+          if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Video.Media.IS_PENDING, 0)
+          else put(MediaStore.Video.Media.SIZE, size)
+        }
+        check(resolver.update(target, published, null, null) == 1)
+      } catch (error: Exception) {
+        runCatching { resolver.delete(target, null, null) }
+        throw error
+      }
+    }
 
     AsyncFunction("recordWithSystemCamera") { promise: Promise ->
       val activity = appContext.currentActivity
@@ -57,10 +98,18 @@ class CaptureKitModule : Module() {
       pendingFile = output
       try {
         activity.startActivityForResult(intent, REQUEST_CODE)
-      } catch (error: Exception) {
+      } catch (error: ActivityNotFoundException) {
         pendingPromise = null
         pendingFile = null
         promise.reject("no-camera-app", "没有可用的系统相机", error)
+      } catch (error: SecurityException) {
+        pendingPromise = null
+        pendingFile = null
+        promise.reject("permission-denied", "相机权限未授予", error)
+      } catch (error: Exception) {
+        pendingPromise = null
+        pendingFile = null
+        promise.reject("session-failed", "相机启动失败", error)
       }
     }
 

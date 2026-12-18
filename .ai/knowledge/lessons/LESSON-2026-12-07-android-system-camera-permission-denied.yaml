@@ -1,0 +1,15 @@
+id: LESSON-2026-12-07-android-system-camera-permission-denied
+title: 外部相机启动失败先区分权限拒绝与 Activity 缺失
+authority: confirmed
+severity: high
+status: active
+module: capture-kit
+created: 2026-12-07
+prevention:
+  - 使用 ACTION_VIDEO_CAPTURE 前请求 CAMERA 运行时权限
+  - 仅 ActivityNotFoundException 提示没有系统相机
+  - SecurityException 映射为 permission-denied 并提供去设置入口
+  - 真机验证必须同时覆盖首次拒绝、授权后打开和相册回退
+evidence:
+  - spec: BUG-2026-12-07-android-system-camera-permission-denied
+  - device: Xiaomi 17 / HyperOS 4

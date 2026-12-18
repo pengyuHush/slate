@@ -1,11 +1,12 @@
-import { Platform } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { PermissionsAndroid, Platform } from 'react-native';
 import {
   getCaptureKitNative,
-  getCapturePreview,
   type CaptureFormat,
   type CapturePosition,
   type RecordedVideo,
 } from '../../modules/capture-kit';
+import { PermissionDeniedError } from './permissions';
 
 export type { CaptureFormat, CapturePosition, RecordedVideo };
 export type { CapturePreviewHandle, CapturePreviewProps } from '../../modules/capture-kit';
@@ -64,8 +65,12 @@ export function capturePreviewSupported(): boolean {
 }
 
 export async function requestCapturePermissions(): Promise<boolean> {
-  if (Platform.OS !== 'ios') return true;
-  return getCaptureKitNative().requestPermissions();
+  if (Platform.OS === 'ios') return getCaptureKitNative().requestPermissions();
+  if (Platform.OS === 'android') {
+    const result = await ImagePicker.requestCameraPermissionsAsync();
+    return result.granted;
+  }
+  return true;
 }
 
 export async function getCaptureFormats(): Promise<{ formats: CaptureFormat[]; defaultFormatId: string | null }> {
@@ -73,12 +78,24 @@ export async function getCaptureFormats(): Promise<{ formats: CaptureFormat[]; d
   return getCaptureKitNative().getCaptureFormats();
 }
 
+export async function saveRecordingToGallery(uri: string): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  if (Platform.Version < 29) {
+    const access = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE);
+    if (access !== PermissionsAndroid.RESULTS.GRANTED) throw new Error('未获得相册写入权限');
+  }
+  await getCaptureKitNative().saveToGallery(uri);
+}
+
 /** Android：系统相机默认参数录制，写完 App 文件后返回；取消返回 null */
 export async function recordWithSystemCamera(): Promise<RecordedVideo | null> {
   if (Platform.OS !== 'android') return null;
   try {
+    const granted = await requestCapturePermissions();
+    if (!granted) throw new PermissionDeniedError('camera');
     return await getCaptureKitNative().recordWithSystemCamera();
   } catch (error) {
+    if (error instanceof PermissionDeniedError) throw error;
     throw toCaptureError(error);
   }
 }

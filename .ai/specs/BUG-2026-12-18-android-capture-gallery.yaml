@@ -1,0 +1,14 @@
+id: BUG-2026-12-18-android-capture-gallery
+title: Android 录像返回后素材不可见且系统相册没有视频
+type: bug
+status: DONE
+verification:
+  - TypeScript、Lint、104 项单元测试、34 项界面测试通过，含自动展开、取消及相册失败。
+  - 小米 17 同版本覆盖安装成功，MediaStore 已发布 Movies/Slate 新录像，3466 ms，6856815 字节，is_pending=0。
+  - 自动展开由界面测试覆盖，尚未独立目视确认真机界面。
+created: 2026-12-18
+difficulty: {level: standard, decided_by: agent, reason: 涉及原生媒体库和拍摄页}
+description: 小米 17 上录制后手动上滑能播放，系统相册没有对应原片。
+acceptance_criteria:
+  - 新录像自动展示在当前镜头首位，并保存独立的 Movies/Slate 原片
+  - 相册失败保留镜头素材并提示，取消和手动导入不写相册

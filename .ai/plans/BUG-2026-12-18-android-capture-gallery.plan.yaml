@@ -1,0 +1,7 @@
+spec_id: BUG-2026-12-18-android-capture-gallery
+root_cause: 相机写入私有缓存，镜头入库后未展开列表，也未发布到系统媒体库。
+approval: 用户已批准双份保存、自动展开、测试和同版本覆盖安装
+implementation_steps:
+  - 当前镜头成功入库后打开素材列表，通过 MediaStore 发布原片
+  - 隔离相册失败并清理未完成写入，保留手动导入和 iOS 原有流程
+self_test_plan: [typecheck, lint, test, WSL 构建, 小米 17 安装与录像验证]

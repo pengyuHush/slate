@@ -1,0 +1,22 @@
+id: BUG-2026-12-07-android-system-camera-permission-denied
+title: HyperOS 系统相机要求调用方持有 CAMERA 运行时权限
+authority: confirmed
+type: bug
+created: 2026-12-07
+scope:
+  repos: [main]
+  modules: [capture, capture-kit]
+summary: |
+  Xiaomi 17 / HyperOS 4 上 ACTION_VIDEO_CAPTURE 可以解析到系统相机，但 App 的
+  android.permission.CAMERA 为 granted=false 时，ActivityTaskManager 会拒绝启动并抛出
+  SecurityException。capture-kit 曾把所有启动异常映射成 no-camera-app，造成误导提示。
+evidence:
+  - device: Xiaomi 17 / HyperOS 4 / APK 0.2.0 versionCode 3
+  - action: android.media.action.VIDEO_CAPTURE
+  - resolved_component: com.android.camera/.OneShotVideoCapture
+  - package_state: android.permission.CAMERA granted=false
+  - log: Permission Denial: starting Intent ... from com.slate.app ... with revoked permission android.permission.CAMERA
+fix:
+  - 启动系统相机前调用 requestCameraPermissionsAsync
+  - Android Manifest 显式声明 CAMERA
+  - ActivityNotFoundException 映射 no-camera-app，SecurityException 映射 permission-denied
