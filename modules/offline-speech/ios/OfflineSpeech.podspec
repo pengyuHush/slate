@@ -15,6 +15,6 @@ Pod::Spec.new do |s|
   s.source_files = '*.{h,m,swift}'
   s.vendored_frameworks = 'Runtime/**/*.xcframework'
   s.resource_bundles = { 'SlateSpeech' => ['../model/int8/*.{txt,onnx}', '../model/LICENSE', '../model/NOTICE'] } unless ENV['SLATE_DEFER_MODEL'] == '1'
-  s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES', 'HEADER_SEARCH_PATHS' => '$(inherited) "$(PODS_TARGET_SRCROOT)/Runtime/**"' }
+  s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
   raise 'Missing speech assets' unless system('node', File.join(__dir__, '..', 'prepare.mjs'), 'ios', '--check')
 end

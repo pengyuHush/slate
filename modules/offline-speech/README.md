@@ -8,7 +8,7 @@
 
 1. 在官方模型页完成授权后将 LICENSE、NOTICE 放到本模块的 model/，将流式 int8/ 的 5 个文件原样放到 model/int8/。不要使用 offline-int8 或 MNN 包。按随附许可确认分发条件。受限文件不进入 Git。
 2. 在仓库根目录安装 npm 依赖，运行 `node modules/offline-speech/prepare.mjs android` 或在 Mac 运行 `node modules/offline-speech/prepare.mjs ios`。脚本下载官方运行库并验证校验值。模型清单和词表按 Hugging Face 文件标识校验，权重按清单校验。
-3. Android 沿用 WSL 构建脚本，iOS 在准备好文件后执行 pod install 并用 Xcode 构建。远程构建环境需单独提供授权文件与运行库。不要把令牌放入客户端。
+3. Android 沿用 WSL 构建脚本，iOS 在准备好文件后执行 pod install 并用 Xcode 构建。项目的 [GitHub Actions 个人测试流程](../../README.md#iphone-自用版windows) 在云端只下载运行库，回到 Windows 后再合并授权文件。不要把令牌放入客户端。
 
 ## 输入位置
 

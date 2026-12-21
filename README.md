@@ -134,7 +134,29 @@ npm run build:apk          # 见 eas.json 的 preview profile → APK
 ```
 
 - 想要 AAB（上架 Google Play）用 `npx eas-cli build -p android --profile production`。
-- iOS 的 `.ipa` 需要 Apple 开发者账号（$99/年）+ 设备注册；没有账号只能用 Expo Go 跑。
+- EAS 为 iPhone 生成可直接安装的内部测试包需要付费开发者会员及设备注册。个人免费签名使用下方流程。
+
+## iPhone 自用版（Windows）
+
+### 生成完整的未签名 IPA
+
+1. 打开 [Slate iOS unsigned](https://github.com/pengyuHush/slate/actions/workflows/ios-unsigned.yml)，选择 **Run workflow** 和 `main`。工作流、iOS 原生模块或构建脚本变化时也会在推送后触发。只修改页面时手动触发即可。
+2. 构建成功后，在该次运行的 **Artifacts** 下载 `slate-ios-base-编号` ZIP，保留原始压缩包。产物保留 3 天，内含真机版程序和推理库，缺少受限语音资源。不要直接安装基础包。
+3. 在同版本的 Windows 源码目录准备 [VoxNexus 授权模型](modules/offline-speech/README.md)，只需完成文件放置。使用 Python 3.10 或以上版本运行下方命令，参数替换为实际 ZIP 路径。也可直接传入基础 IPA。
+
+```powershell
+python scripts/finish-ios.py "$HOME\Downloads\slate-ios-base-2.zip"
+```
+
+最终产物为 `release/slate-<版本>-ios-unsigned.ipa`。脚本保留原始可执行文件和权限，校验平台、应用标识、版本和模型，仅追加指定的权重、词表和许可文件。保留本地模型，不将其、签名凭据或最终 IPA 提交到公开仓库。
+
+### 在 Windows 上签名
+
+1. 按 [Sideloadly 官方说明](https://sideloadly.io/) 安装它要求的 Apple 官网版 iTunes、iCloud 和 Windows 版 Sideloadly。Sideloadly 是第三方软件，账号信息仅在你信任的本机工具中输入。
+2. USB 连接并解锁 iPhone，确认信任电脑。将最终的 `-ios-unsigned.ipa` 拖入 Sideloadly，确认设备，填写 Apple 账号，点击 **Start** 并按提示在本机完成验证。保留自动管理应用标识的默认设置。不要把密码或验证码填入 GitHub。
+3. 安装后如有提示，在手机「设置 → 通用 → VPN 与设备管理」信任相应开发者。按系统要求进入「设置 → 隐私与安全性 → 开发者模式」，开启后重启并确认。首次安装后该入口才可能显示。
+4. 免费描述文件有效期为 [7 天](https://developer.apple.com/help/account/basics/about-your-developer-account/)。到期前用同一账号和应用标识续签，或按 Sideloadly 的指引开启自动刷新。无需每周重编译。更新前先导出重要素材，避免卸载造成数据丢失。
+5. 验收时无需连接 Metro。断网打开应用，试用长按语音输入、自动拆镜、录制视频及相册保存。首次出现权限请求时按需授权。
 
 ## 目录
 

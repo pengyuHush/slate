@@ -13,12 +13,13 @@ test -n "$scheme"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 export NODE_ENV=production
+echo "Compiling $scheme for arm64 iPhoneOS"
 if ! xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release \
   -destination 'generic/platform=iOS' -sdk iphoneos -derivedDataPath "$stage/build" \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
   COMPILER_INDEX_STORE_ENABLE=NO ONLY_ACTIVE_ARCH=NO ARCHS=arm64 \
   build > "$stage/build.log" 2>&1; then
-  grep -E 'error:|Undefined symbols|ld: |fatal error' "$stage/build.log" | tail -80 || true
+  grep -E 'error:|Undefined symbols|ld: |fatal error|referenced from:|undefined symbol' "$stage/build.log" | tail -80 || true
   tail -25 "$stage/build.log"
   exit 1
 fi

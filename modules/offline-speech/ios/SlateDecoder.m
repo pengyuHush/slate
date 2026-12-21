@@ -1,11 +1,5 @@
 #import "SlateDecoder.h"
-#if __has_include(<sherpa-onnx/c-api/c-api.h>)
-#import <sherpa-onnx/c-api/c-api.h>
-#elif __has_include(<sherpa_onnx/c-api.h>)
-#import <sherpa_onnx/c-api.h>
-#else
-#import "c-api.h"
-#endif
+#import "Runtime/c-api.h"
 
 @implementation SlateDecoder {
   const SherpaOnnxOnlineRecognizer *_engine;

@@ -40,6 +40,17 @@ for (const [url, hash] of artifacts[platform]) {
   }
   if (!existsSync(dir + '/' + hash)) throw Error('Run node modules/offline-speech/prepare.mjs ' + platform);
 }
+if (platform === 'ios') {
+  const header = 'ios/Runtime/c-api.h';
+  if (!check) {
+    execFileSync('curl', ['-fLsS', '--retry', '2', '--remove-on-error',
+      'https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v2.0.2/sherpa-onnx/c-api/c-api.h', '-o', header]);
+  }
+  if (createHash('sha256').update(readFileSync(header)).digest('hex') !==
+      '1f738de63a206328253ff471edda96b011fa1bd6f2a028f82967a7761abc2edd') {
+    throw Error('Invalid sherpa-onnx C header');
+  }
+}
 // The public builder only receives the inference libraries. Add weights before signing locally.
 if (platform === 'ios' && process.env.SLATE_DEFER_MODEL === '1') process.exit(0);
 const required = ['LICENSE', 'NOTICE', 'int8/tokens.txt', 'int8/encoder.onnx', 'int8/decoder.onnx', 'int8/joiner.onnx'];
