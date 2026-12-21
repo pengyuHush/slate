@@ -10,10 +10,14 @@ Pod::Spec.new do |s|
   s.source = { :path => '.' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
-  s.frameworks = 'AVFoundation', 'Accelerate'
+  s.frameworks = 'AVFoundation', 'Accelerate', 'CoreML', 'CoreFoundation'
   s.libraries = 'c++', 'z'
   s.source_files = '*.{h,m,swift}'
-  s.vendored_frameworks = 'Runtime/**/*.xcframework'
+  if ENV['SLATE_DEFER_MODEL'] == '1'
+    s.vendored_libraries = 'Runtime/libslate_*.a'
+  else
+    s.vendored_frameworks = 'Runtime/**/*.xcframework'
+  end
   s.resource_bundles = { 'SlateSpeech' => ['../model/int8/*.{txt,onnx}', '../model/LICENSE', '../model/NOTICE'] } unless ENV['SLATE_DEFER_MODEL'] == '1'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
   raise 'Missing speech assets' unless system('node', File.join(__dir__, '..', 'prepare.mjs'), 'ios', '--check')

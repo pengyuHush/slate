@@ -5,6 +5,7 @@ export SLATE_DEFER_MODEL=1
 export NODE_BINARY="$(command -v node)"
 xcodebuild -version
 node modules/offline-speech/prepare.mjs ios
+python3 scripts/ios-libraries.py
 npx expo prebuild --platform ios --no-install
 (cd ios && pod install)
 workspace="$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)"
