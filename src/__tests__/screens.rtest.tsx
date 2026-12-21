@@ -4,7 +4,7 @@
  * 不验证像素与交互手势，那些属于真机 Self Test。
  */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import { emptyDb, type Db } from '../domain/types';
 import { useStore } from '../store';
@@ -20,6 +20,7 @@ import MaterialsScreen from '../../app/(tabs)/materials';
 import MeScreen from '../../app/(tabs)/me';
 import { pickVideoFromLibrary } from '../lib/video';
 import * as captureApi from '../lib/capture';
+import * as shotAnalysis from '../lib/shotAnalysis';
 import { Alert, Platform } from 'react-native';
 
 jest.mock('../lib/video', () => {
@@ -30,7 +31,7 @@ jest.mock('../lib/video', () => {
   };
 });
 
-type RouterMock = { __setParams: (next: Record<string, string>) => void };
+type RouterMock = { useFocusEffect: (effect: () => void) => void; __setParams: (next: Record<string, string>) => void };
 const routerMock = jest.requireMock('expo-router') as RouterMock;
 
 function seed(): Db {
@@ -188,6 +189,19 @@ describe('拍摄计划详情', () => {
     expect(await view.findByLabelText('修改视频名称 厨房原片')).toBeTruthy();
   });
 
+  it('在计划清单改名同步来源镜头，保留已有素材', async () => {
+    setDb(seed());
+    routerMock.__setParams({ planId: 'p1' });
+    const view = await render(<PlanDetailScreen />);
+    await fireEvent.press(view.getByLabelText('修改镜头名称 开场 · 切菜特写'));
+    await fireEvent.changeText(view.getByPlaceholderText('参考镜头名称'), '切菜近景');
+    await fireEvent.press(view.getByLabelText('保存'));
+    const { clips, shots, materials } = useStore.getState().db;
+    expect(clips[0].name).toBe('切菜近景');
+    expect(shots[0].name).toBe('切菜近景');
+    expect(materials[0].shotId).toBe(shots[0].id);
+  });
+
   it('计划不存在时渲染兜底，不崩', async () => {
     routerMock.__setParams({ planId: 'nope' });
     const view = await render(<PlanDetailScreen />);
@@ -195,11 +209,13 @@ describe('拍摄计划详情', () => {
   });
 });
 
-/** 设入点 → 移一帧 → 设出点，打开新建镜头的命名卡 */
+/** 设入点 → 移一帧 → 设出点 → 保存，打开新建镜头的命名卡 */
 async function openCreateSheet(view: Awaited<ReturnType<typeof render>>) {
   await fireEvent.press(view.getByText('设为入点'));
   await fireEvent.press(view.getByLabelText('下一帧'));
   await fireEvent.press(view.getByText('设为出点'));
+  expect(view.getByText('停止循环')).toBeTruthy();
+  await fireEvent.press(view.getByText('确认选区'));
   expect(await view.findByText('命名这个镜头')).toBeTruthy();
 }
 
@@ -213,6 +229,151 @@ describe('参考视频拆解', () => {  it('渲染镜头数与已拆镜头行', 
     expect(view.getByText(/设为出点/)).toBeTruthy();
     expect(view.getByLabelText('查看已拆解列表')).toBeTruthy();
     expect(view.queryByLabelText('截点预览')).toBeNull();
+  });
+
+  it('按实际时间戳逐帧移动，选择候选预览后批量保存并去重', async () => {
+    const analysis = jest.spyOn(shotAnalysis, 'analyze')
+      .mockResolvedValue({ frames: [0, 17, 33, 50, 67, 84, 84000], cuts: [17, 67] });
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    try {
+      setDb(seed());
+      routerMock.__setParams({ planId: 'p1', refId: 'r1' });
+      const view = await render(<ReferenceScreen />);
+      await fireEvent.press(await view.findByText('选中 1/3'));
+      expect(view.getByText('已选 00:00.017')).toBeTruthy();
+      await fireEvent.press(view.getByText('下一镜头 ›'));
+      await fireEvent.press(view.getByText('入点 00:00.017'));
+      await fireEvent.press(view.getByText('+1帧'));
+      expect(view.getByText('入点 00:00.033')).toBeTruthy();
+      await fireEvent.press(view.getByLabelText('第4帧'));
+      expect(view.getByText('入点 00:00.050')).toBeTruthy();
+      await fireEvent.press(view.getByText('批量提取'));
+      await fireEvent.press(view.getByText('全选'));
+      await fireEvent.press(view.getByText('加入参考镜头清单（3）'));
+      await waitFor(() => expect(useStore.getState().db.clips).toHaveLength(4));
+      expect(useStore.getState().db.shots).toHaveLength(4);
+      expect(useStore.getState().db.shots.slice(1).map((shot) => shot.startMs)).toEqual([0, 17, 67]);
+      await fireEvent.press(view.getByText('批量提取'));
+      expect(view.getAllByText('已加入')).toHaveLength(3);
+    } finally {
+      analysis.mockRestore();
+      alert.mockRestore();
+    }
+  });
+
+  it('300 个候选只挂载附近卡片，点按切换播放和暂停，不影响选择或原片位置', async () => {
+    const analysis = jest.spyOn(shotAnalysis, 'analyze').mockResolvedValue({
+      frames: Array.from({ length: 301 }, (_, i) => i * 280),
+      cuts: Array.from({ length: 299 }, (_, i) => (i + 1) * 280),
+    });
+    try {
+      setDb(seed());
+      routerMock.__setParams({ planId: 'p1', refId: 'r1' });
+      const view = await render(<ReferenceScreen />);
+      await fireEvent.press(await view.findByText('批量提取'));
+      expect(view.getByText('候选镜头 · 300')).toBeTruthy();
+      expect(view.getAllByLabelText(/^预览镜头 /).length).toBeLessThan(20);
+      const video = jest.requireMock('expo-video') as {
+        createVideoPlayer: () => { currentTime: number; play: jest.Mock;
+          addListener: { mock: { calls: [string, (event: { currentTime: number }) => void][] } } };
+      };
+      const player = video.createVideoPlayer();
+      const tick = player.addListener.mock.calls.filter(([name]) => name === 'timeUpdate').pop()![1];
+      await fireEvent.press(view.getByLabelText('预览镜头 2'));
+      expect(player.currentTime).toBe(0.28);
+      expect(player.play).toHaveBeenCalled();
+      player.currentTime = 0.4;
+      await fireEvent.press(view.getByLabelText('暂停镜头 2'));
+      await act(() => tick({ currentTime: 0.56 }));
+      expect(player.currentTime).toBe(0.4);
+      await fireEvent.press(view.getByLabelText('预览镜头 2'));
+      expect(player.currentTime).toBe(0.4);
+      await act(() => tick({ currentTime: 0.56 }));
+      expect(player.currentTime).toBe(0.28);
+      await fireEvent.press(view.getByLabelText('选择候选镜头 2'));
+      await fireEvent.press(view.getByLabelText('预览镜头 3'));
+      expect(view.getAllByLabelText(/^暂停镜头 /)).toHaveLength(1);
+      await fireEvent(view.getByLabelText('暂停镜头 3'), 'viewableItemsChanged', {
+        viewableItems: [{ index: 8 }, { index: 9 }], changed: [],
+      });
+      expect(view.queryByLabelText('暂停镜头 3')).toBeNull();
+      expect(view.getByText('加入参考镜头清单（1）')).toBeTruthy();
+      await fireEvent.press(view.getByText('取消'));
+      expect(player.currentTime).toBe(0);
+      expect(view.queryByText('候选镜头 · 300')).toBeNull();
+      await fireEvent.press(view.getByText('批量提取'));
+      await fireEvent.press(view.getByLabelText('微调镜头 2'));
+      expect(view.getByText('入点 00:00.280')).toBeTruthy();
+      expect(view.getByText('出点 00:00.560')).toBeTruthy();
+    } finally {
+      analysis.mockRestore();
+    }
+  });
+
+  it('全局拖动定位后，局部胶片移动 54 个布局单位选出 300ms', async () => {
+    setDb(seed());
+    routerMock.__setParams({ planId: 'p1', refId: 'r1' });
+    const view = await render(<ReferenceScreen />);
+    const timeline = view.getByLabelText('全局时间轴');
+    const local = view.getByLabelText('胶片条');
+    const layout = { nativeEvent: { layout: { width: 360 } } };
+    await fireEvent(timeline, 'layout', layout);
+    await fireEvent(local, 'layout', layout);
+    await fireEvent(timeline, 'responderGrant', { nativeEvent: { locationX: 30 } });
+    await fireEvent(timeline, 'responderMove', { nativeEvent: { locationX: 90 } });
+    await fireEvent.press(view.getByText('设为入点'));
+    await fireEvent(local, 'responderGrant', { nativeEvent: { pageX: 200, locationX: 180 } });
+    await fireEvent(local, 'responderMove', { nativeEvent: { pageX: 146, touches: [{}] } });
+    await fireEvent(local, 'responderRelease');
+    await fireEvent.press(view.getByText('设为出点'));
+    expect(view.getByText('入点 00:21.000')).toBeTruthy();
+    expect(view.getByText('出点 00:21.300')).toBeTruthy();
+    expect(view.getByText('已选 00:00.300')).toBeTruthy();
+  });
+
+  it('短镜头循环、单边微调、退出命名再保存', async () => {
+    setDb(seed());
+    routerMock.__setParams({ planId: 'p1', refId: 'r1' });
+    const view = await render(<ReferenceScreen />);
+    const tap = (label: string) => fireEvent.press(view.getByText(label));
+    await tap('0.25×');
+    await tap('设为入点');
+    await tap('+5帧');
+    await tap('+5帧');
+    await tap('设为出点');
+    expect(view.getByText('已选 00:00.330')).toBeTruthy();
+    expect(view.queryByText('命名这个镜头')).toBeNull();
+    await tap('入点 00:00.000');
+    await tap('+1帧');
+    await tap('出点 00:00.330');
+    await tap('−1帧');
+    expect(view.getByText('已选 00:00.264')).toBeTruthy();
+    await tap('循环预览');
+    const video = jest.requireMock('expo-video') as {
+      createVideoPlayer: () => {
+        playbackRate: number;
+        currentTime: number;
+        addListener: { mock: { calls: [string, (event: { currentTime: number }) => void][] } };
+      };
+    };
+    const player = video.createVideoPlayer();
+    expect(player.playbackRate).toBe(0.25);
+    const tick = player.addListener.mock.calls.filter(([event]) => event === 'timeUpdate').pop()![1];
+    await act(() => tick({ currentTime: 0.297 }));
+    expect(player.currentTime).toBe(0.033);
+    await tap('停止循环');
+    player.currentTime = 0.32;
+    await act(() => tick({ currentTime: 0.32 }));
+    expect(player.currentTime).toBe(0.32);
+    await tap('确认选区');
+    await fireEvent.press(view.getByLabelText('关闭命名卡'));
+    await tap('出点 00:00.297');
+    await tap('+1帧');
+    await tap('确认选区');
+    await tap('保存镜头');
+    await waitFor(() => expect(useStore.getState().db.clips).toContainEqual(
+      expect.objectContaining({ startMs: 33, endMs: 330 }),
+    ));
   });
 
   it('参考视频不存在时渲染兜底', async () => {
@@ -280,6 +441,31 @@ describe('选择参考镜头', () => {
 });
 
 describe('拍摄执行', () => {
+  it.each(['新增原片', '取消'])('iOS 拍摄返回仅在本镜头新增素材时展开：%s', async (mode) => {
+    const os = Platform.OS;
+    const focus = jest.spyOn(routerMock, 'useFocusEffect');
+    try {
+      Platform.OS = 'ios';
+      const db = seed();
+      setDb(db);
+      routerMock.__setParams({ planId: 'p1', shotId: 's1' });
+      const view = await render(<ShootScreen />);
+      await fireEvent.press(view.getByText('去拍摄'));
+      await act(async () => {
+        if (mode === '新增原片') {
+          const fresh = { ...db.materials[0], id: 'new', shotId: 's1', createdAt: Date.now() };
+          setDb({ ...db, materials: [fresh, ...db.materials] });
+        }
+        for (const [onFocus] of focus.mock.calls) onFocus();
+      });
+      if (mode === '新增原片') expect(view.getByText(/素材 01/)).toBeTruthy();
+      else expect(view.queryByText(/素材 01/)).toBeNull();
+    } finally {
+      focus.mockRestore();
+      Platform.OS = os;
+    }
+  });
+
   it.each(['成功', '失败', '取消'])('Android 相册保存%s时处理当前镜头素材', async (mode) => {
     const os = Platform.OS;
     const original = useStore.getState().addMaterials;
@@ -311,7 +497,7 @@ describe('拍摄执行', () => {
       else expect(alert).not.toHaveBeenCalled();
     } finally {
       Platform.OS = os;
-      useStore.setState({ addMaterials: original });
+      await act(async () => useStore.setState({ addMaterials: original }));
       jest.restoreAllMocks();
     }
   });
@@ -387,6 +573,30 @@ describe('底部三个 Tab', () => {
     expect(view.getByText('开场 · 切菜特写')).toBeTruthy();
   });
 
+  it('镜头库打开选区、暂停、继续、关闭，并支持改名', async () => {
+    setDb(seed());
+    const view = await render(<LibraryScreen />);
+    await fireEvent.press(view.getByText('开场 · 切菜特写'));
+    const video = jest.requireMock('expo-video') as {
+      createVideoPlayer: () => { currentTime: number;
+        addListener: { mock: { calls: [string, (event: { currentTime: number }) => void][] } } };
+    };
+    const player = video.createVideoPlayer();
+    expect(player.currentTime).toBe(12);
+    const tick = player.addListener.mock.calls.filter(([name]) => name === 'timeUpdate').pop()![1];
+    player.currentTime = 20;
+    await act(() => tick({ currentTime: 20 }));
+    expect(player.currentTime).toBe(12);
+    await fireEvent.press(view.getByLabelText('暂停预览'));
+    await fireEvent.press(view.getByLabelText('继续预览'));
+    await fireEvent.press(view.getByLabelText('关闭预览'));
+    expect(view.queryByLabelText('暂停预览')).toBeNull();
+    await fireEvent.press(view.getByText('改名'));
+    await fireEvent.changeText(view.getByPlaceholderText('参考镜头名称'), '开场新名字');
+    await fireEvent.press(view.getByLabelText('保存'));
+    expect(useStore.getState().db.shots[0].name).toBe('开场新名字');
+  });
+
   it('镜头库无数据时渲染空态', async () => {
     const view = await render(<LibraryScreen />);
     expect(view.getByText('还没有参考镜头')).toBeTruthy();
@@ -397,6 +607,11 @@ describe('底部三个 Tab', () => {
     const view = await render(<MaterialsScreen />);
     expect(view.getByText('素材')).toBeTruthy();
     expect(view.getAllByText(/素材 01/).length).toBeGreaterThan(0);
+    await fireEvent.press(view.getByText('素材 01'));
+    await fireEvent.press(view.getByLabelText('暂停预览'));
+    await fireEvent.press(view.getByLabelText('继续预览'));
+    await fireEvent.press(view.getByLabelText('关闭预览'));
+    expect(view.queryByLabelText('暂停预览')).toBeNull();
     // 删除按钮必须真实存在（之前素材页没传 onDelete，点了没反应）
     expect(view.getAllByLabelText('删除素材').length).toBeGreaterThan(0);
   });

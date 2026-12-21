@@ -1,5 +1,6 @@
+import { VoiceInput } from '../src/components/VoiceInput';
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ScreenShell } from '../src/components/ScreenShell';
 import { TagChip } from '../src/components/TagChip';
 import { useStore } from '../src/store';
@@ -30,9 +31,9 @@ export default function TagManagerScreen() {
 
   return (
     <ScreenShell title="标签管理" back>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.addRow}>
-          <TextInput
+          <VoiceInput voiceLabel="新增标签" grow
             value={draft}
             onChangeText={setDraft}
             placeholder="新增标签，例如：家人出镜"
@@ -56,11 +57,11 @@ export default function TagManagerScreen() {
         <View style={styles.list}>
           {db.tags.map((tag) => (
             <View key={tag.id} style={styles.row}>
-              <TagChip name={tag.name} color={tag.color} />
-              <Text style={styles.usage}>被 {usage(tag.id)} 处引用</Text>
+              {editingId !== tag.id && <TagChip name={tag.name} color={tag.color} />}
+              {editingId !== tag.id && <Text style={styles.usage}>被 {usage(tag.id)} 处引用</Text>}
               {editingId === tag.id ? (
                 <>
-                  <TextInput
+                  <VoiceInput voiceLabel="标签名称" grow
                     value={editingName}
                     onChangeText={setEditingName}
                     style={styles.renameInput}
@@ -142,7 +143,7 @@ const styles = StyleSheet.create({
   usage: { flex: 1, fontSize: fontSize.xs, color: colors.textTertiary },
   renameInput: {
     flex: 1,
-    height: 32,
+    height: 44,
     borderRadius: radius.sm,
     backgroundColor: colors.surface2,
     paddingHorizontal: 8,

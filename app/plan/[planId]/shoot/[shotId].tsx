@@ -49,6 +49,7 @@ export default function ShootScreen() {
 
   const playerRef = useRef<LoopVideoHandle>(null);
   const resumeOnReturn = useRef(false);
+  const previousMaterials = useRef(materials);
   const [playing, setPlaying] = useState(true);
   const [importing, setImporting] = useState(false);
   const [openingCamera, setOpeningCamera] = useState(false);
@@ -95,9 +96,13 @@ export default function ShootScreen() {
     useCallback(() => {
       if (!resumeOnReturn.current) return;
       resumeOnReturn.current = false;
+      // 直接读取最新状态，避免导航恢复时仍持有拍摄前的素材列表。
+      const before = new Set(previousMaterials.current.map((item) => item.id));
+      const added = useStore.getState().db.materials.some((item) => item.shotId === shotId && !before.has(item.id));
+      if (added) setMaterialsOpen(true);
       playerRef.current?.play();
       setPlaying(true);
-    }, [setPlaying]),
+    }, [shotId, setPlaying, setMaterialsOpen]),
   );
 
   if (!plan || !shot || !reference) {
@@ -116,6 +121,7 @@ export default function ShootScreen() {
     setPlaying(false);
 
     if (Platform.OS === 'ios') {
+      previousMaterials.current = materials;
       resumeOnReturn.current = true;
       router.push({ pathname: '/capture', params: { planId: plan.id, shotId: shot.id } });
       return;
@@ -317,7 +323,7 @@ export default function ShootScreen() {
 
           {showPrompt ? (
             <View style={[styles.promptDock, { bottom: bottom + 132 }]}>
-              <Teleprompter text={shot.note ?? ''} onChangeText={(text) => updateShot(shot.id, { note: text })} onClose={() => setShowPrompt(false)} />
+              <Teleprompter onVoiceStart={() => { playerRef.current?.pause(); setPlaying(false); }} text={shot.note ?? ''} onChangeText={(text) => updateShot(shot.id, { note: text })} onClose={() => setShowPrompt(false)} />
             </View>
           ) : null}
         </>

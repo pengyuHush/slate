@@ -12,6 +12,9 @@ if (-not $node) {
   throw 'node not found. Install Node 18+ and add it to PATH.'
 }
 
+& node (Join-Path $root 'modules/offline-speech/prepare.mjs') android --check
+if ($LASTEXITCODE -ne 0) { throw 'Prepare the offline speech runtime and model before building.' }
+
 $argsList = @()
 if ($NoBump) { $argsList += '--no-bump' }
 if ($Version) { $argsList += @('--version', $Version) }

@@ -1,0 +1,5 @@
+{
+  "platforms": ["android", "ios"],
+  "ios": { "modules": ["OfflineSpeechModule"] },
+  "android": { "modules": ["expo.modules.offlinespeech.OfflineSpeechModule"] }
+}

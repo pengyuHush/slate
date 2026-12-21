@@ -1,4 +1,5 @@
 import AVFoundation
+import Photos
 import ExpoModulesCore
 
 public final class CaptureKitModule: Module {
@@ -9,10 +10,30 @@ public final class CaptureKitModule: Module {
       return CaptureFormatCatalog.backCameraFormatsPayload()
     }
 
-    AsyncFunction("requestPermissions") { () -> Bool in
-      async let video = requestAccess(.video)
-      async let audio = requestAccess(.audio)
-      return await video && audio
+    AsyncFunction("requestPermissions") { () async -> Bool in
+      guard await Self.requestAccess(.video) else { return false }
+      return await Self.requestAccess(.audio)
+    }
+
+    AsyncFunction("saveToGallery") { (uri: String) async throws -> Void in
+      guard let url = URL(string: uri), url.isFileURL,
+            url.resolvingSymlinksInPath().deletingLastPathComponent().path ==
+              FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path,
+            url.lastPathComponent.hasPrefix("capture-"), url.pathExtension == "mov",
+            FileManager.default.isReadableFile(atPath: url.path) else {
+        throw CaptureKitError.sessionFailed("无法读取录像原片")
+      }
+      var status = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+      if status == .notDetermined {
+        status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+      }
+      guard status == .authorized || status == .limited else {
+        throw CaptureKitError.sessionFailed("未获准添加到系统相册")
+      }
+      // 保留临时文件，直到 Photos 完成原片复制，再由 JS 清理。
+      try await PHPhotoLibrary.shared().performChanges {
+        PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: url, options: nil)
+      }
     }
 
     View(CapturePreviewView.self) {
@@ -60,7 +81,7 @@ public final class CaptureKitModule: Module {
     }
   }
 
-  private func requestAccess(_ mediaType: AVMediaType) async -> Bool {
+  private static func requestAccess(_ mediaType: AVMediaType) async -> Bool {
     let current = AVCaptureDevice.authorizationStatus(for: mediaType)
     if current == .authorized {
       return true

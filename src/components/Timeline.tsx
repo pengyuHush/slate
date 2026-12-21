@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
-import { formatDuration } from '../domain/format';
+import { LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+import { formatClipTime } from '../domain/format';
 import { colors, fontSize, radius, space } from '../theme/design';
 
 export interface TimelineSegment {
@@ -14,13 +14,13 @@ export interface TimelineProps {
   segments: TimelineSegment[];
   currentMs: number;
   markStartMs?: number | null;
-  /** 为 false 时只展示区间，点击不再跳转 */
-  interactive?: boolean;
+  markEndMs?: number | null;
+  cuts?: number[];
   onSeek: (ms: number) => void;
 }
 
 /** 设计稿时间轴（qWQki）：已选 Segment + 播放头 + 起止时间标签 */
-export function Timeline({ durationMs, segments, currentMs, markStartMs, interactive = true, onSeek }: TimelineProps) {
+export function Timeline({ durationMs, segments, currentMs, markStartMs, markEndMs, cuts, onSeek }: TimelineProps) {
   const [width, setWidth] = useState(0);
   const total = Math.max(1, durationMs);
   const ratio = (ms: number) => Math.max(0, Math.min(1, ms / total));
@@ -49,6 +49,10 @@ export function Timeline({ durationMs, segments, currentMs, markStartMs, interac
             />
           ))
         : null}
+      {cuts?.map((ms) => <View key={ms} style={[styles.mark, { left: ratio(ms) * width, width: 1 }]} />)}
+      {markStartMs != null && markEndMs != null ? (
+        <View style={[styles.segment, { left: ratio(markStartMs) * width, width: Math.max(2, ratio(markEndMs - markStartMs) * width), backgroundColor: colors.white }]} />
+      ) : null}
       {markStartMs != null && width > 0 ? (
         <View style={[styles.mark, { left: ratio(markStartMs) * width - 1 }]} />
       ) : null}
@@ -58,24 +62,20 @@ export function Timeline({ durationMs, segments, currentMs, markStartMs, interac
 
   return (
     <View style={styles.wrap}>
-      {interactive ? (
-        <Pressable
-          accessibilityRole="adjustable"
-          accessibilityLabel="视频时间轴，点击可跳转"
-          onLayout={onLayout}
-          onPress={(event) => seekByX(event.nativeEvent.locationX)}
-          style={styles.track}
-        >
-          {track}
-        </Pressable>
-      ) : (
-        <View accessibilityLabel="已拆区间" onLayout={onLayout} style={styles.track}>
-          {track}
-        </View>
-      )}
+      <View
+        accessibilityLabel="全局时间轴"
+        onLayout={onLayout}
+        onStartShouldSetResponder={() => true}
+        onResponderTerminationRequest={() => false}
+        onResponderGrant={(event) => seekByX(event.nativeEvent.locationX)}
+        onResponderMove={(event) => seekByX(event.nativeEvent.locationX)}
+        style={styles.track}
+      >
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { justifyContent: 'center' }]}>{track}</View>
+      </View>
       <View style={styles.labels}>
-        <Text style={styles.label}>00:00</Text>
-        <Text style={styles.label}>{formatDuration(durationMs)}</Text>
+        <Text style={styles.label}>{formatClipTime(currentMs)}</Text>
+        <Text style={styles.label}>{formatClipTime(durationMs)}</Text>
       </View>
     </View>
   );
@@ -83,12 +83,12 @@ export function Timeline({ durationMs, segments, currentMs, markStartMs, interac
 
 const styles = StyleSheet.create({
   wrap: { gap: 6 },
-  track: { height: 22, justifyContent: 'center' },
+  track: { height: 34, justifyContent: 'center' },
   base: { height: 6, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.14)' },
   segment: { position: 'absolute', height: 8, borderRadius: radius.pill, backgroundColor: colors.accent },
   mark: { position: 'absolute', width: 2, height: 16, borderRadius: 1, backgroundColor: colors.white },
   playhead: { position: 'absolute', width: 2, height: 18, borderRadius: 1, backgroundColor: colors.accent },
   labels: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 2 },
-  label: { fontSize: fontSize.xxs, color: colors.textTertiary, fontVariant: ['tabular-nums'] },
+  label: { fontSize: fontSize.xxs, color: colors.white, fontVariant: ['tabular-nums'] },
   gap: { height: space.xs },
 });

@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const capture = vi.hoisted(() => ({
   cameraGranted: true,
+  platform: { OS: 'android' },
+  requestPermissions: vi.fn(async () => true),
+  saveToGallery: vi.fn(async (_uri: string) => undefined),
   recordWithSystemCamera: vi.fn(async () => ({
     uri: 'file:///cache/capture.mp4',
     durationMs: 1000,
@@ -19,22 +22,35 @@ vi.mock('expo-image-picker', () => ({
 }));
 
 vi.mock('react-native', () => ({
-  Platform: { OS: 'android' },
+  Platform: capture.platform,
 }));
 
 vi.mock('../../../modules/capture-kit', () => ({
   getCaptureKitNative: () => ({
+    requestPermissions: capture.requestPermissions,
+    saveToGallery: capture.saveToGallery,
     recordWithSystemCamera: capture.recordWithSystemCamera,
   }),
   getCapturePreview: vi.fn(),
 }));
 
-import { recordWithSystemCamera, requestCapturePermissions } from '../capture';
+import { recordWithSystemCamera, requestCapturePermissions, saveRecordingToGallery } from '../capture';
 import { PermissionDeniedError } from '../permissions';
 
 beforeEach(() => {
+  capture.platform.OS = 'android';
   capture.cameraGranted = true;
   capture.recordWithSystemCamera.mockClear();
+});
+
+it('iOS 通过原生模块申请拍摄权限，并将未转换的 MOV 地址交给相册', async () => {
+  capture.platform.OS = 'ios';
+  const uri = 'file:///tmp/capture-1.mov';
+  await expect(requestCapturePermissions()).resolves.toBe(true);
+  expect(capture.requestPermissions).toHaveBeenCalledTimes(1);
+  expect(capture.saveToGallery).not.toHaveBeenCalled();
+  await saveRecordingToGallery(uri);
+  expect(capture.saveToGallery).toHaveBeenCalledWith(uri);
 });
 
 describe('Android 系统相机权限', () => {

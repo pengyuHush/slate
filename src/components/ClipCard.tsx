@@ -1,6 +1,6 @@
 import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { formatDuration } from '../domain/format';
+import { formatClipTime } from '../domain/format';
 import { colors, fontSize, radius } from '../theme/design';
 import { TagChip } from './TagChip';
 
@@ -35,7 +35,7 @@ export function ClipCard({
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected, disabled: added }}
-      accessibilityLabel={added ? `${title}，已在镜头清单中` : `${title}，${formatDuration(durationMs)}`}
+      accessibilityLabel={added ? `${title}，已在镜头清单中` : `${title}，${formatClipTime(durationMs)}`}
       disabled={added}
       onPress={added ? undefined : onPress}
       style={({ pressed }) => [{ width }, added && styles.added, pressed && !added && { opacity: 0.9 }]}
@@ -52,7 +52,7 @@ export function ClipCard({
           </View>
         )}
         <View style={styles.durationPill}>
-          <Text style={styles.durationText}>{formatDuration(durationMs)}</Text>
+          <Text style={styles.durationText}>{formatClipTime(durationMs)}</Text>
         </View>
       </View>
       <Text style={styles.title} numberOfLines={1}>

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LoopVideo } from '../../src/components/LoopVideo';
+import { MediaPreview } from '../../src/components/MediaPreview';
 import { EmptyState } from '../../src/components/SectionHeader';
 import { MaterialRow } from '../../src/components/MaterialRow';
 import { formatBytes } from '../../src/domain/format';
@@ -79,14 +79,7 @@ export default function MaterialsScreen() {
         )}
       </ScrollView>
 
-      <Modal visible={preview !== undefined} animationType="fade" onRequestClose={() => setPreviewId(null)}>
-        <View style={styles.previewScreen}>
-          {preview ? <LoopVideo uri={preview.uri} autoPlay loopRange={false} style={styles.previewPlayer} /> : null}
-          <Pressable accessibilityRole="button" onPress={() => setPreviewId(null)} style={styles.previewClose}>
-            <Text style={styles.previewCloseText}>关闭</Text>
-          </Pressable>
-        </View>
-      </Modal>
+      {preview && <MediaPreview uri={preview.uri} title="素材预览" onClose={() => setPreviewId(null)} />}
     </>
   );
 }
@@ -100,8 +93,4 @@ const styles = StyleSheet.create({
   groupName: { fontSize: fontSize.lg, fontWeight: '600', color: colors.textPrimary },
   shotBlock: { gap: 6 },
   shotName: { fontSize: fontSize.xs, color: colors.textTertiary },
-  previewScreen: { flex: 1, backgroundColor: '#000', justifyContent: 'center' },
-  previewPlayer: { width: '100%', aspectRatio: 9 / 16 },
-  previewClose: { position: 'absolute', top: 56, right: 20, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.14)' },
-  previewCloseText: { color: colors.white, fontSize: fontSize.body },
 });

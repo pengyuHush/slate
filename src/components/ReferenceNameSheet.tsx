@@ -1,3 +1,4 @@
+import { VoiceInput } from './VoiceInput';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
@@ -6,7 +7,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type LayoutChangeEvent,
 } from 'react-native';
@@ -65,6 +65,7 @@ function useSheetLift() {
 export interface ReferenceNameSheetProps {
   visible: boolean;
   heading: string;
+  kind?: 'video' | 'clip';
   defaultName: string;
   saving?: boolean;
   onCancel: () => void;
@@ -75,6 +76,7 @@ export interface ReferenceNameSheetProps {
 export function ReferenceNameSheet({
   visible,
   heading,
+  kind = 'video',
   defaultName,
   saving = false,
   onCancel,
@@ -99,7 +101,7 @@ export function ReferenceNameSheet({
   const submit = () => {
     const next = name.trim();
     if (!next) {
-      setError('给视频起个名字');
+      setError(kind === 'clip' ? '给镜头起个名字' : '给视频起个名字');
       return;
     }
     onSave(next);
@@ -112,14 +114,14 @@ export function ReferenceNameSheet({
         <Pressable style={styles.backdropTouch} onPress={saving ? undefined : onCancel} accessibilityLabel="关闭命名窗口" />
         <View style={[styles.sheet, liftWithBar > 0 && { paddingBottom: space.lg }]}>
           <Text style={styles.title}>{heading}</Text>
-          <Text style={styles.hint}>默认使用相册里的文件名，可以改成更好认的名字</Text>
-          <TextInput
+          <Text style={styles.hint}>{kind === 'clip' ? '修改后同步更新镜头库和参考镜头清单' : '默认使用相册里的文件名，可以改成更好认的名字'}</Text>
+          <VoiceInput voiceLabel={kind === 'clip' ? '镜头名称' : '参考视频名称'}
             value={name}
             onChangeText={(value) => {
               setName(value);
               setError(null);
             }}
-            placeholder="参考视频名称"
+            placeholder={kind === 'clip' ? '参考镜头名称' : '参考视频名称'}
             placeholderTextColor={colors.textTertiary}
             style={styles.input}
             autoFocus

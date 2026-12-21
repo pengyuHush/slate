@@ -49,3 +49,7 @@ yarn-error.*
 # 构建产物（APK 与 web 预览导出，不入库）
 release/
 dist-web/
+
+/modules/offline-speech/model/
+/modules/offline-speech/vendor/
+/modules/offline-speech/ios/Runtime/

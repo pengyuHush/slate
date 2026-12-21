@@ -7,7 +7,7 @@ import { ReferenceNameSheet } from '../../../src/components/ReferenceNameSheet';
 import { ScreenShell } from '../../../src/components/ScreenShell';
 import { TagChip } from '../../../src/components/TagChip';
 import { formatDuration } from '../../../src/domain/format';
-import { nextShootingShot, planShots, planStats, shotCoverUri, shotMaterialCount } from '../../../src/domain/shot';
+import { clipAlreadyInPlan, nextShootingShot, planShots, planStats, shotCoverUri, shotMaterialCount } from '../../../src/domain/shot';
 import { pickVideoFromLibrary, referenceTitleFromFileName, type PickedVideo } from '../../../src/lib/video';
 import { handlePermissionError } from '../../../src/lib/permission-alert';
 import { useStore } from '../../../src/store';
@@ -24,6 +24,7 @@ export default function PlanDetailScreen() {
   const [importing, setImporting] = useState(false);
   const [naming, setNaming] = useState<
     | { mode: 'import'; video: PickedVideo; defaultName: string }
+    | { mode: 'shot'; shotId: string; defaultName: string }
     | { mode: 'edit'; referenceId: string; defaultName: string }
     | null
   >(null);
@@ -60,6 +61,16 @@ export default function PlanDetailScreen() {
 
   const onSaveName = async (name: string) => {
     if (!naming) return;
+    if (naming.mode === 'shot') {
+      const shot = shots.find((item) => item.id === naming.shotId);
+      if (shot) {
+        const clip = db.clips.find((item) => clipAlreadyInPlan([shot], planId, item));
+        if (clip) useStore.getState().updateClip(clip.id, { name });
+        else useStore.getState().updateShot(shot.id, { name });
+      }
+      setNaming(null);
+      return;
+    }
     if (naming.mode === 'edit') {
       updateReference(naming.referenceId, name);
       setNaming(null);
@@ -226,32 +237,38 @@ export default function PlanDetailScreen() {
                 const done = shotMaterialCount(db, shot.id) > 0;
                 const coverUri = shotCoverUri(db.clips, shot);
                 return (
-                  <Pressable
-                    key={shot.id}
-                    accessibilityRole="button"
-                    onPress={() => router.push(`/plan/${plan.id}/shoot/${shot.id}`)}
-                    style={styles.shotRow}
-                  >
-                    <Text style={styles.shotNo}>{String(shot.index).padStart(2, '0')}</Text>
-                    <View style={styles.shotThumb} accessible={false}>
-                      {coverUri ? (
-                        <Image source={{ uri: coverUri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessible={false} />
-                      ) : null}
-                    </View>
-                    <View style={{ flex: 1, gap: 5 }}>
-                      <Text style={styles.shotName} numberOfLines={1}>
-                        {shot.name}
-                      </Text>
-                      {tag ? <TagChip name={tag.name} color={tag.color} compact /> : null}
-                    </View>
-                    {done ? (
-                      <Text style={styles.doneIcon}>✓</Text>
-                    ) : (
-                      <View style={styles.shootBtn}>
-                        <Text style={styles.shootBtnText}>拍摄</Text>
+                  <View key={shot.id} style={styles.shotRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => router.push(`/plan/${plan.id}/shoot/${shot.id}`)}
+                      style={styles.shotMain}
+                    >
+                      <Text style={styles.shotNo}>{String(shot.index).padStart(2, '0')}</Text>
+                      <View style={styles.shotThumb} accessible={false}>
+                        {coverUri ? (
+                          <Image source={{ uri: coverUri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessible={false} />
+                        ) : null}
                       </View>
-                    )}
-                  </Pressable>
+                      <View style={{ flex: 1, gap: 5 }}>
+                        <Text style={styles.shotName} numberOfLines={1}>
+                          {shot.name}
+                        </Text>
+                        {tag ? <TagChip name={tag.name} color={tag.color} compact /> : null}
+                      </View>
+                      {done ? (
+                        <Text style={styles.doneIcon}>✓</Text>
+                      ) : (
+                        <View style={styles.shootBtn}>
+                          <Text style={styles.shootBtnText}>拍摄</Text>
+                        </View>
+                      )}
+                    </Pressable>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`修改镜头名称 ${shot.name}`}
+                      style={styles.refEdit} hitSlop={6}
+                      onPress={() => setNaming({ mode: 'shot', shotId: shot.id, defaultName: shot.name })}>
+                      <Text style={styles.refEditText}>改名</Text>
+                    </Pressable>
+                  </View>
                 );
               })}
             </View>
@@ -261,9 +278,10 @@ export default function PlanDetailScreen() {
       </ScreenShell>
       {naming ? (
         <ReferenceNameSheet
-          key={naming.mode === 'import' ? naming.video.uri : naming.referenceId}
+          key={naming.mode === 'import' ? naming.video.uri : naming.mode === 'shot' ? naming.shotId : naming.referenceId}
           visible
-          heading={naming.mode === 'import' ? '命名参考视频' : '修改视频名称'}
+          kind={naming.mode === 'shot' ? 'clip' : 'video'}
+          heading={naming.mode === 'shot' ? '修改镜头名称' : naming.mode === 'import' ? '命名参考视频' : '修改视频名称'}
           defaultName={naming.defaultName}
           saving={importing}
           onCancel={() => {
@@ -318,6 +336,7 @@ const styles = StyleSheet.create({
   refMeta: { fontSize: fontSize.xs, color: colors.textSecondary },
   refPlay: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },
   refPlayGlyph: { color: colors.accent, fontSize: 11 },
+  shotMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm },
   shotRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.sm },
   shotNo: { fontSize: fontSize.body, color: colors.textTertiary, width: 22, fontVariant: ['tabular-nums'] },
   shotThumb: { width: 52, height: 68, borderRadius: radius.md, backgroundColor: colors.surface2, overflow: 'hidden' },

@@ -21,6 +21,7 @@ export PATH="$HOME/tools/node/bin:$JAVA_HOME/bin:$PATH"
 
 echo "==> 同步源码到 $DEST（保留 WSL 的 android 工程和 node_modules）"
 tar -C "$SRC" \
+  --exclude=./modules/offline-speech/vendor/validation --exclude=./modules/offline-speech/vendor/ios --exclude=./modules/offline-speech/vendor/*.aar --exclude=./modules/offline-speech/vendor/*.zip \
   --exclude=./node_modules --exclude=./.git --exclude=./dist --exclude=./dist-web \
   --exclude=./.expo --exclude=./android --exclude=./release --exclude=./.ai \
   -cf - . | tar -C "$DEST" -xf -

@@ -1,0 +1,2 @@
+scripts/build-apk.sh text eol=lf
+scripts/build-ios.sh text eol=lf

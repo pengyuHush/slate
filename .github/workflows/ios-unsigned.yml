@@ -1,0 +1,38 @@
+name: Slate iOS unsigned
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, codex/ios-ipa]
+    paths:
+      - .github/workflows/ios-unsigned.yml
+      - scripts/build-ios.sh
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 55
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      SLATE_DEFER_MODEL: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --legacy-peer-deps --replace-registry-host=always --registry=https://registry.npmjs.org/
+      - name: Compile unsigned device build
+        run: bash scripts/build-ios.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: slate-ios-base-${{ github.run_number }}
+          path: release/*-ios-base.ipa
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0

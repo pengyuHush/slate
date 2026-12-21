@@ -5,7 +5,7 @@ import { ClipCard } from '../../../src/components/ClipCard';
 import { EmptyState } from '../../../src/components/SectionHeader';
 import { PrimaryButton } from '../../../src/components/PrimaryButton';
 import { ScreenShell } from '../../../src/components/ScreenShell';
-import { formatDuration } from '../../../src/domain/format';
+import { formatClipTime } from '../../../src/domain/format';
 import { clipAlreadyInPlan } from '../../../src/domain/shot';
 import { useStore } from '../../../src/store';
 import { colors, fontSize, radius, space } from '../../../src/theme/design';
@@ -81,7 +81,7 @@ export default function SelectClipsScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.selectionCount}>已选 {selected.length} 个镜头</Text>
             <Text style={styles.selectionMeta}>
-              合计 {formatDuration(selectedDuration)} · 来自 {selectedSources} 个视频
+              合计 {formatClipTime(selectedDuration)} · 来自 {selectedSources} 个视频
             </Text>
           </View>
           <PrimaryButton label="加入计划" size="sm" disabled={selected.length === 0} onPress={onAdd} />

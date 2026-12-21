@@ -25,7 +25,8 @@ export interface StoreState {
   importReference: (planId: Id, video: PickedVideo, title?: string) => Promise<Id>;
   updateReference: (id: Id, title: string) => boolean;
   deleteReference: (id: Id) => Promise<void>;
-  createClip: (referenceId: Id, input: { startMs: number; endMs: number; name: string; tagId: Id | null; thumbUri?: string | null }) => Id;
+  createClip: (referenceId: Id, input: { startMs: number; endMs: number; name: string; tagId: Id | null; thumbUri?: string | null }, frames?: number[]) => Id;
+  saveCandidates: (referenceId: Id, ranges: { startMs: number; endMs: number }[], frames: number[]) => { created: Clip[]; added: number };
   setClipThumb: (id: Id, thumbUri: string) => void;
   setReferenceThumb: (id: Id, thumbUri: string) => void;
   setMaterialThumb: (id: Id, thumbUri: string) => void;
@@ -125,6 +126,9 @@ export const useStore = create<StoreState>((set, get) => {
         createdAt: now,
       };
       commit((db) => ({ ...db, references: [...db.references, reference] }));
+      void import('../lib/shotAnalysis').then(({ analyze }) => analyze(reference)).catch(() => {
+        // Opening the breakdown screen retries analysis and exposes manual fallback.
+      });
       return id;
     },
 
@@ -149,10 +153,10 @@ export const useStore = create<StoreState>((set, get) => {
       deleteQuietly(new File(reference.uri));
     },
 
-    createClip: (referenceId, input) => {
+    createClip: (referenceId, input, frames) => {
       const db = get().db;
       const reference = db.references.find((r) => r.id === referenceId);
-      const range = checkRange({ startMs: input.startMs, endMs: input.endMs }, reference?.durationMs ?? 0);
+      const range = checkRange({ startMs: input.startMs, endMs: input.endMs }, reference?.durationMs ?? 0, frames);
       if (!range.ok) {
         const reason =
           range.problem === 'too-short'
@@ -176,6 +180,42 @@ export const useStore = create<StoreState>((set, get) => {
       return clip.id;
     },
 
+    saveCandidates: (referenceId, ranges, frames) => {
+      const db = get().db;
+      const source = db.references.find((r) => r.id === referenceId);
+      if (!source) throw Error('参考视频已删除');
+      const existing = new Map(db.clips.filter((c) => c.referenceId === referenceId).map((c) => [c.startMs + '-' + c.endMs, c]));
+      const planned = new Set(db.shots.filter((s) => s.planId === source.planId && s.referenceId === referenceId)
+        .map((s) => s.startMs + '-' + s.endMs));
+      const created: Clip[] = [];
+      const shots: Shot[] = [];
+      const ordinal = nextClipOrdinal(db.clips, referenceId);
+      const firstIndex = nextShotIndex(db.shots, source.planId);
+      for (const range of ranges) {
+        const key = range.startMs + '-' + range.endMs;
+        if (planned.has(key)) continue;
+        if (!checkRange(range, source.durationMs, frames).ok) throw Error('候选镜头时间异常');
+        let clip = existing.get(key);
+        if (!clip) {
+          clip = {
+            ...range, id: newId('clip'), referenceId, tagId: null, createdAt: Date.now(),
+            name: '镜头 ' + String(ordinal + created.length).padStart(2, '0'),
+          };
+          created.push(clip);
+        }
+        planned.add(key);
+        shots.push({
+          id: newId('shot'), planId: source.planId, index: firstIndex + shots.length,
+          referenceId, clipId: clip.id, name: clip.name, tagId: clip.tagId,
+          startMs: clip.startMs, endMs: clip.endMs, createdAt: Date.now(),
+        });
+      }
+      if (shots.length) commit((current) => ({
+        ...current, clips: [...current.clips, ...created], shots: [...current.shots, ...shots],
+      }));
+      return { created, added: shots.length };
+    },
+
     setClipThumb: (id, thumbUri) => {
       commit((db) => ({ ...db, clips: db.clips.map((c) => (c.id === id ? { ...c, thumbUri } : c)) }));
     },
@@ -189,7 +229,15 @@ export const useStore = create<StoreState>((set, get) => {
     },
 
     updateClip: (id, patch) => {
-      commit((db) => ({ ...db, clips: db.clips.map((c) => (c.id === id ? { ...c, ...patch } : c)) }));
+      const original = get().db.clips.find((c) => c.id === id);
+      if (!original) return;
+      const name = patch.name?.trim() || original.name;
+      commit((db) => ({
+        ...db,
+        clips: db.clips.map((c) => (c.id === id ? { ...c, ...patch, name } : c)),
+        shots: name === original.name ? db.shots : db.shots.map((shot) =>
+          clipAlreadyInPlan([shot], shot.planId, original) ? { ...shot, clipId: id, name } : shot),
+      }));
     },
 
     deleteClip: (id) => {

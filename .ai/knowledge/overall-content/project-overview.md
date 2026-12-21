@@ -16,7 +16,7 @@ iOS / Android 通用，单代码库。
 | 状态 | zustand + 本地持久化（AsyncStorage 或 expo-sqlite） | 单机、无后端 |
 | 视频播放 | expo-video | 参考镜头按时间区间循环播放 |
 | 视频导入 | expo-image-picker（library） / expo-document-picker | 读取相册或本地文件 |
-| 拍摄 | Android 系统相机直返，iOS 内置相机 | Android 自动展示镜头素材并另存 Movies/Slate；两端保留相册手选 |
+| 拍摄 | Android 系统相机直返，iOS 内置相机 | 两端拍完自动展开当前镜头素材并另存系统相册，保留相册手选 |
 | 文件系统 | expo-file-system | 素材按镜头名称归档到 App 文档目录 |
 | 压缩导出 | archiver 不可用 → 用 expo-file-system + JS zip 库（如 `fflate`） | 导出 zip 到可分享目录 |
 | 分享 | expo-sharing | 隔空投送 / 微信发送 |
@@ -63,7 +63,7 @@ assets/                  图标、占位图
 ## 关键约束
 
 - 无后端、无账号体系；所有数据留在本机。
-- Android 确认录制后直接接收文件并加入镜头，另存相册失败不影响镜头素材。iOS 使用内置相机。相册手选只用于导入已有视频。
+- Android 确认录制后直接接收文件并加入镜头，另存相册失败不影响镜头素材。iOS 使用 AVFoundation 录制 MOV，入库后通过 PhotoKit 仅请求添加权限，原片复制完成后清理临时文件。拒绝相册写入仍保留镜头素材。相册手选只用于导入已有视频。
 - 参考镜头按元数据区间存储，不重新编码视频，避免引入 ffmpeg 依赖。
 - 竖版 9:16 优先；横版素材按 contain 显示。
 

@@ -1,3 +1,4 @@
+import type { NativeSyntheticEvent, ViewProps } from 'react-native';
 import type { ComponentType } from 'react';
 import { requireNativeModule, requireNativeViewManager } from 'expo-modules-core';
 
@@ -31,15 +32,15 @@ export interface CaptureErrorEvent {
   message: string;
 }
 
-export interface CapturePreviewProps {
+export interface CapturePreviewProps extends Pick<ViewProps, 'style'> {
   position?: CapturePosition;
-  onReady?: (event: CaptureReadyEvent) => void;
-  onFormatChanged?: (event: { formatId: string }) => void;
+  onReady?: (event: NativeSyntheticEvent<CaptureReadyEvent>) => void;
+  onFormatChanged?: (event: NativeSyntheticEvent<{ formatId: string }>) => void;
   onRecordingStarted?: (event: Record<string, never>) => void;
-  onRecordingTick?: (event: { durationMs: number }) => void;
-  onRecordingFinished?: (event: RecordedVideo) => void;
-  onError?: (event: CaptureErrorEvent) => void;
-  onTilt?: (event: { rollDegrees: number }) => void;
+  onRecordingTick?: (event: NativeSyntheticEvent<{ durationMs: number }>) => void;
+  onRecordingFinished?: (event: NativeSyntheticEvent<RecordedVideo>) => void;
+  onError?: (event: NativeSyntheticEvent<CaptureErrorEvent>) => void;
+  onTilt?: (event: NativeSyntheticEvent<{ rollDegrees: number }>) => void;
 }
 
 /** 原生 View 暴露给 ref 的方法 */

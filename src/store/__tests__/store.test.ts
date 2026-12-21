@@ -9,6 +9,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const deletedPaths: string[] = [];
 
+vi.mock('../../lib/shotAnalysis', () => ({ analyze: vi.fn() }));
+
 vi.mock('expo-file-system', () => {
   class MockFile {
     uri: string;
@@ -303,6 +305,22 @@ describe('store: 参考视频与镜头', () => {
     expect(result).toEqual({ added: 1, skipped: 1 });
     expect(useStore.getState().db.shots.map((s) => s.clipId ?? s.id)).toEqual(['s1', 'c2']);
   });
+  it('自动提取复用已保存片段，按来源计划加入并去重', () => {
+    seedDb((db) => {
+      db.references.push({ id: 'r1', planId: 'p1', uri: 'file:///r1.mp4', title: '测试', width: 100,
+        height: 160, durationMs: 800, createdAt: 0, thumbUri: null });
+      db.clips.push({ id: 'c1', referenceId: 'r1', name: '原来的名字', startMs: 0, endMs: 400, createdAt: 0, tagId: null });
+    });
+    const ranges = [{ startMs: 0, endMs: 400 }, { startMs: 400, endMs: 800 }];
+    const save = () => useStore.getState().saveCandidates('r1', ranges, [0, 400, 800]);
+    expect(save().added).toBe(2);
+    expect(save().added).toBe(0);
+    const { shots, clips } = useStore.getState().db;
+    expect(shots).toHaveLength(2);
+    expect(clips).toHaveLength(2);
+    expect(shots[0]).toMatchObject({ planId: 'p1', clipId: 'c1', name: '原来的名字' });
+  });
+
   it('updateClip 改名与改标签，不影响区间', () => {
     seedDb((db) => {
       db.clips.push({

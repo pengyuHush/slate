@@ -39,11 +39,11 @@ export interface RangeCheck {
   durationMs: number;
 }
 
-export function checkRange(range: ClipRange, durationMs: number): RangeCheck {
+export function checkRange(range: ClipRange, durationMs: number, frames?: number[]): RangeCheck {
   const { startMs, endMs } = range;
   const duration = endMs - startMs;
   if (endMs <= startMs) return { ok: false, problem: 'negative', durationMs: duration };
-  if (duration < NOMINAL_FRAME_MS) return { ok: false, problem: 'too-short', durationMs: duration };
+  if (duration < NOMINAL_FRAME_MS && !(frames?.includes(startMs) && frames.includes(endMs))) return { ok: false, problem: 'too-short', durationMs: duration };
   if (startMs < 0 || endMs > durationMs + CLIP_END_TOLERANCE_MS) {
     return { ok: false, problem: 'out-of-bounds', durationMs: duration };
   }
@@ -72,10 +72,19 @@ export function stepFrame(ms: number, direction: -1 | 1, durationMs: number): nu
   return Math.max(0, Math.min(duration, next));
 }
 
-/** 慢拖按帧吸附，快拖按秒吸附。速度单位是像素/秒。 */
-export function snapUnit(ms: number, velocityPxPerSec: number): number {
-  if (!Number.isFinite(ms) || !Number.isFinite(velocityPxPerSec)) return NOMINAL_FRAME_MS;
-  return Math.abs(velocityPxPerSec) < 400 ? NOMINAL_FRAME_MS : 1000;
+export function localScale(width: number, durationMs: number): number {
+  return width / Math.max(1, Math.min(2000, durationMs));
+}
+
+/** 缩放只影响手指位移对应的时间，不按速度吸附整秒。 */
+export function dragTime(originMs: number, dx: number, scale: number, durationMs: number): number {
+  if (scale <= 0) return originMs;
+  return Math.max(0, Math.min(durationMs, Math.round(originMs + dx / scale)));
+}
+
+export function adjustBoundary(range: ClipRange, edge: TrimEdge, ms: number, durationMs: number): ClipRange {
+  const limit = edge === 'start' ? Math.min(ms, range.endMs - MIN_CLIP_MS) : Math.max(ms, range.startMs + MIN_CLIP_MS);
+  return moveTrimEdge(range, edge, limit, durationMs);
 }
 
 /**

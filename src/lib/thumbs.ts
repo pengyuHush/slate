@@ -29,7 +29,19 @@ export async function createReferenceThumb(planId: string, referenceId: string, 
 }
 
 export async function createClipThumb(videoUri: string, startMs: number): Promise<string | null> {
-  return captureFrame(videoUri, startMs, new File(THUMBS_DIR, `${newId('thumb')}.jpg`));
+  const dest = new File(THUMBS_DIR, `${newId('thumb')}.jpg`);
+  try {
+    const { default: native, readPreview } = await import('../../modules/shot-analysis');
+    if (native) {
+      const data = await readPreview(videoUri, startMs);
+      if (!data) return null;
+      ensureDir(THUMBS_DIR);
+      dest.create();
+      await dest.write(data.split(',')[1], { encoding: 'base64' });
+      return dest.uri;
+    }
+  } catch { /* Older builds and unsupported codecs still have the Expo fallback. */ }
+  return captureFrame(videoUri, startMs, dest);
 }
 
 /** 拍摄素材的封面：取录到的那段视频第 0 帧 */

@@ -1,10 +1,12 @@
+import { VoiceInput } from './VoiceInput';
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors, fontSize, radius, space } from '../theme/design';
 
 export interface TeleprompterProps {
   text: string;
   onChangeText: (text: string) => void;
+  onVoiceStart?: () => void;
   onClose: () => void;
 }
 
@@ -12,7 +14,7 @@ export interface TeleprompterProps {
  * 预览区小窗提词（评审 Q2 决议）。
  * 已知限制：录制由系统相机完成，录制中无法叠加文字，因此提词只在 App 页面内可见。
  */
-export function Teleprompter({ text, onChangeText, onClose }: TeleprompterProps) {
+export function Teleprompter({ text, onChangeText, onVoiceStart, onClose }: TeleprompterProps) {
   const [editing, setEditing] = useState(text.trim().length === 0);
   const [fontSizeValue, setFontSizeValue] = useState(16);
   const [scrolling, setScrolling] = useState(false);
@@ -52,7 +54,7 @@ export function Teleprompter({ text, onChangeText, onClose }: TeleprompterProps)
       </View>
 
       {editing ? (
-        <TextInput
+        <VoiceInput voiceLabel="提词" onVoiceStart={onVoiceStart}
           value={text}
           onChangeText={onChangeText}
           placeholder="把要念的台词写在这里，录制前先过几遍"

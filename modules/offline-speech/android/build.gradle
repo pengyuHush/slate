@@ -1,0 +1,36 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.offlinespeech'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.offlinespeech"
+  defaultConfig {
+    consumerProguardFiles 'consumer-rules.pro'
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+
+def runtime = file('../vendor/android')
+android.sourceSets.main.assets.srcDirs = [file('../model')]
+android.sourceSets.main.jniLibs.srcDirs = [new File(runtime, 'jni')]
+android.androidResources.noCompress += ['onnx']
+
+dependencies {
+  implementation files(new File(runtime, 'classes.jar'))
+}
+
+tasks.register('checkSpeechAssets', Exec) {
+  workingDir projectDir.parentFile
+  commandLine 'node', 'prepare.mjs', 'android', '--check'
+}
+tasks.configureEach { task ->
+  if (task.name.startsWith('merge') && task.name.endsWith('Assets')) {
+    task.dependsOn 'checkSpeechAssets'
+  }
+}

@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const memory = vi.hoisted(() => ({ files: new Map<string, Uint8Array>(), failGenerate: false }));
 
+vi.mock('../../../modules/shot-analysis', () => ({ default: null }));
+
 vi.mock('expo-file-system', () => {
   const files = memory.files;
   const keyOf = (parts: unknown[]) =>

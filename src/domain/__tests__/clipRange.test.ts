@@ -5,7 +5,9 @@ import {
   moveTrimEdge,
   NOMINAL_FRAME_MS,
   scrubMsFromPageX,
-  snapUnit,
+  dragTime,
+  localScale,
+  adjustBoundary,
   stepFrame,
   nextClipOrdinal,
   playbackAfterNaming,
@@ -133,10 +135,20 @@ describe('stepFrame', () => {
   });
 });
 
-describe('snapUnit', () => {
-  it('慢拖按帧，快拖按秒', () => {
-    expect(snapUnit(12000, 100)).toBe(NOMINAL_FRAME_MS);
-    expect(snapUnit(12000, 800)).toBe(1000);
+describe('局部胶片条', () => {
+  it('默认两秒一屏，拖动保留毫秒，短视频不越界', () => {
+    const scale = localScale(360, 30000);
+    expect(dragTime(5100, 54, scale, 30000)).toBe(5400);
+    expect(dragTime(5100, -54, scale, 30000)).toBe(4800);
+    expect(localScale(360, 900)).toBe(0.4);
+    expect(dragTime(0, -1, scale, 900)).toBe(0);
+    expect(dragTime(899, 45, scale, 900)).toBe(900);
+  });
+
+  it('单独拖动一端至少保留一个步长', () => {
+    const range = { startMs: 5100, endMs: 5400 };
+    expect(adjustBoundary(range, 'start', 5500, 8000)).toEqual({ startMs: 5367, endMs: 5400 });
+    expect(adjustBoundary(range, 'end', 100, 8000)).toEqual({ startMs: 5100, endMs: 5133 });
   });
 });
 

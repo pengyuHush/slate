@@ -79,6 +79,7 @@ export async function getCaptureFormats(): Promise<{ formats: CaptureFormat[]; d
 }
 
 export async function saveRecordingToGallery(uri: string): Promise<void> {
+  if (Platform.OS === 'ios') return getCaptureKitNative().saveToGallery(uri);
   if (Platform.OS !== 'android') return;
   if (Platform.Version < 29) {
     const access = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE);

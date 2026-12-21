@@ -1,6 +1,7 @@
+import { VoiceInput } from '../../src/components/VoiceInput';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { ScreenShell } from '../../src/components/ScreenShell';
 import { useStore } from '../../src/store';
@@ -42,7 +43,7 @@ export default function PlanFormScreen() {
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.field}>
             <Text style={styles.label}>计划名称</Text>
-            <TextInput
+            <VoiceInput voiceLabel="计划名称"
               value={title}
               onChangeText={(value) => {
                 setTitle(value);
@@ -57,7 +58,7 @@ export default function PlanFormScreen() {
 
           <View style={styles.field}>
             <Text style={styles.label}>期数 / 备注标签</Text>
-            <TextInput
+            <VoiceInput voiceLabel="期数或备注"
               value={episode}
               onChangeText={setEpisode}
               placeholder="例如：第 3 期"
@@ -68,7 +69,7 @@ export default function PlanFormScreen() {
 
           <View style={styles.field}>
             <Text style={styles.label}>描述</Text>
-            <TextInput
+            <VoiceInput voiceLabel="计划描述"
               value={description}
               onChangeText={setDescription}
               placeholder="这条视频想怎么拍？例如：开头钩子用切菜特写"

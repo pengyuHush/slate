@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { File } from 'expo-file-system';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CaptureFormatSheet, formatLabel } from '../src/components/capture/CaptureFormatSheet';
 import { CaptureGrid } from '../src/components/capture/CaptureGrid';
@@ -11,6 +11,7 @@ import {
   capturePreviewSupported,
   getCapturePreview,
   requestCapturePermissions,
+  saveRecordingToGallery,
   toCaptureError,
   type CaptureFormat,
   type CapturePreviewHandle,
@@ -70,7 +71,17 @@ export default function CaptureScreen() {
   const [focusPoint, setFocusPoint] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
-    if (!capturePreviewSupported()) return;
+    if (permission !== 'denied') return;
+    let backgrounded = false;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'background') backgrounded = true;
+      if (backgrounded && state === 'active') setPermission('checking');
+    });
+    return () => subscription.remove();
+  }, [permission]);
+
+  useEffect(() => {
+    if (permission !== 'checking' || !capturePreviewSupported()) return;
     let cancelled = false;
     void requestCapturePermissions()
       .then((granted) => {
@@ -83,11 +94,11 @@ export default function CaptureScreen() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [permission]);
 
   useEffect(() => {
     if (permission !== 'denied') return;
-    Alert.alert('需要相机权限', CAPTURE_ERROR_MESSAGES['permission-denied'], [
+    Alert.alert('需要相机和麦克风权限', CAPTURE_ERROR_MESSAGES['permission-denied'], [
       { text: '返回', onPress: () => router.back() },
       { text: '去设置', onPress: () => void openAppSettings() },
     ]);
@@ -129,7 +140,14 @@ export default function CaptureScreen() {
         if (result.added.length === 0) {
           throw new Error('入库失败，请重试');
         }
-        cleanupTemp(video.uri);
+        try {
+          await saveRecordingToGallery(video.uri);
+        } catch {
+          Alert.alert('未能保存到系统相册', '原片已保存到当前镜头。请检查照片添加权限和可用空间。', [
+            { text: '知道了' },
+            { text: '去设置', onPress: () => void openAppSettings() },
+          ]);
+        }
         router.back();
       } catch (error) {
         Alert.alert('保存失败', error instanceof Error ? error.message : '这段视频没有存进当前镜头，请重试');
@@ -243,20 +261,21 @@ export default function CaptureScreen() {
       {permission === 'granted' && NativePreview ? (
         <NativePreview
           ref={previewRef}
+          style={StyleSheet.absoluteFill}
           position={position}
-          onReady={onReady}
-          onFormatChanged={(event) => setActiveFormatId(event.formatId)}
+          onReady={({ nativeEvent }) => onReady(nativeEvent)}
+          onFormatChanged={({ nativeEvent }) => setActiveFormatId(nativeEvent.formatId)}
           onRecordingStarted={() => {
             setRecording(true);
             setDurationMs(0);
           }}
-          onRecordingTick={(event) => setDurationMs(event.durationMs)}
-          onRecordingFinished={(video) => {
+          onRecordingTick={({ nativeEvent }) => setDurationMs(nativeEvent.durationMs)}
+          onRecordingFinished={({ nativeEvent: video }) => {
             setRecording(false);
             void finishRecording(video);
           }}
-          onError={onError}
-          onTilt={(event) => setRoll(event.rollDegrees)}
+          onError={({ nativeEvent }) => onError(nativeEvent)}
+          onTilt={({ nativeEvent }) => setRoll(nativeEvent.rollDegrees)}
         />
       ) : (
         <View style={styles.permissionBox}>
@@ -380,7 +399,7 @@ export default function CaptureScreen() {
         </Pressable>
 
         <Text style={styles.hint}>
-          {importing ? '正在保存到镜头…' : recording ? '再点一下停止' : '点按对焦 · 双击空白处开始录制'}
+          {importing ? '正在保存原片…' : recording ? '再点一下停止' : '点按对焦 · 双击空白处开始录制'}
         </Text>
       </View>
 

@@ -62,3 +62,9 @@ export function sanitizeName(input: string, fallback = '未命名'): string {
     .trim();
   return cleaned.length ? cleaned.slice(0, 60) : fallback;
 }
+
+/** 拆解页时间码，保留不足一秒的部分。 */
+export function formatClipTime(ms: number): string {
+  const value = Math.max(0, Math.round(ms));
+  return formatDuration(Math.floor(value / 1000) * 1000) + '.' + String(value % 1000).padStart(3, '0');
+}

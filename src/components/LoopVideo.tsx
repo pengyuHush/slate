@@ -25,6 +25,10 @@ function applyPause(player: VideoPlayer): void {
   player.pause();
 }
 
+function applyInterval(player: VideoPlayer, seconds: number): void {
+  player.timeUpdateEventInterval = seconds;
+}
+
 function applyRate(player: VideoPlayer, rate: number): void {
   player.playbackRate = rate;
 }
@@ -45,6 +49,10 @@ export interface LoopVideoProps {
   contentFit?: 'contain' | 'cover';
   style?: ViewStyle;
   onTimeUpdate?: (currentMs: number) => void;
+  onError?: () => void;
+  onEnd?: () => void;
+  updateInterval?: number;
+  detached?: boolean;
   handleRef?: React.Ref<LoopVideoHandle>;
   /** 关闭循环守卫（拆解页需要自由播放） */
   loopRange?: boolean;
@@ -65,6 +73,10 @@ export function LoopVideo({
   style,
   onTimeUpdate,
   handleRef,
+  onError,
+  onEnd,
+  updateInterval = 0.1,
+  detached = false,
   loopRange = true,
   playbackRate = 1,
 }: LoopVideoProps) {
@@ -74,12 +86,35 @@ export function LoopVideo({
 
   const player = useVideoPlayer(uri, (p) => {
     p.bufferOptions = PLAYER_BUFFER;
-    p.timeUpdateEventInterval = 0.1;
+    p.timeUpdateEventInterval = updateInterval;
     p.loop = false;
+    if (!loopRange) p.seekTolerance = { toleranceBefore: 0, toleranceAfter: 0 };
     applyRate(p, playbackRate);
     p.currentTime = startMs / 1000;
     if (autoPlay) p.play();
   });
+
+  const focused = useRef(true);
+  useEffect(() => {
+    applyInterval(player, updateInterval);
+  }, [player, updateInterval]);
+
+  useEffect(() => {
+    if (!onError) return;
+    const subscription = player.addListener('statusChange', ({ status }) => {
+      if (status === 'error') onError();
+    });
+    if (player.status === 'error') onError();
+    return () => subscription.remove();
+  }, [player, onError]);
+
+  useEffect(() => {
+    if (!onEnd) return;
+    const subscription = player.addListener('playToEnd', () => {
+      if (focused.current) onEnd();
+    });
+    return () => subscription.remove();
+  }, [player, onEnd]);
 
   const seek = useCallback(
     (ms: number) => {
@@ -106,6 +141,7 @@ export function LoopVideo({
 
   useEffect(() => {
     const subscription = player.addListener('timeUpdate', ({ currentTime }) => {
+      if (!focused.current) return;
       const ms = currentTime * 1000;
       timeCallbackRef.current?.(ms);
       const { startMs: from, endMs: to, loopRange: looping } = rangeRef.current;
@@ -135,14 +171,19 @@ export function LoopVideo({
   const resumeOnFocusRef = useRef(false);
   useFocusEffect(
     useCallback(() => {
+      focused.current = true;
       if (resumeOnFocusRef.current) applyPlay(player);
       resumeOnFocusRef.current = false;
       return () => {
+        focused.current = false;
         resumeOnFocusRef.current = player.playing;
         applyPause(player);
       };
     }, [player]),
   );
+
+  // The candidate grid borrows this player and renders its own single VideoView.
+  if (detached) return null;
 
   return (
     <View style={[styles.wrap, style]}>

@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import React, { useMemo } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatBytes, formatDuration } from '../../src/domain/format';
 import { useStore } from '../../src/store';
@@ -62,6 +62,13 @@ export default function MeScreen() {
           用热点视频当参考，把长视频拆成一个个参考镜头，再按镜头逐个拍。所有数据只存在这台手机上，没有账号、没有云同步。
         </Text>
         <Text style={styles.aboutText}>版本 0.1.0 · 参考镜头按时间区间保存，不重新编码视频。</Text>
+        <Text style={styles.aboutText}>离线中文输入 · Powered by VoxNexus</Text>
+        <Text style={styles.aboutText}>商用前需向 VoxNexus 注册。</Text>
+        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(
+          'https://huggingface.co/voxnexusai/VoxNexus-ASR-zh-28M-v1/blob/main/LICENSE'
+        )}>
+          <Text style={styles.aboutText}>查看 VoxNexus 模型许可 ↗</Text>
+        </Pressable>
       </View>
     </ScrollView>
   );

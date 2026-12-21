@@ -25,26 +25,28 @@ export function MaterialRow({
   onDelete,
 }: MaterialRowProps) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${name}，${formatDuration(durationMs)}`}
-      onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]}
-    >
-      <View style={styles.thumb}>
-        {thumbUri ? <Image source={{ uri: thumbUri }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
-        <View style={styles.playBadge}>
-          <Text style={styles.playGlyph}>▶</Text>
+    <View style={styles.row}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${name}，${formatDuration(durationMs)}`}
+        onPress={onPress}
+        style={({ pressed }) => [styles.main, pressed && { opacity: 0.85 }]}
+      >
+        <View style={styles.thumb}>
+          {thumbUri ? <Image source={{ uri: thumbUri }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
+          <View style={styles.playBadge}>
+            <Text style={styles.playGlyph}>▶</Text>
+          </View>
         </View>
-      </View>
-      <View style={styles.info}>
-        <Text style={styles.name} numberOfLines={1}>
-          {name}
-        </Text>
-        <Text style={styles.meta} numberOfLines={1}>
-          {formatDuration(durationMs)} · {formatMoment(createdAt)}
-        </Text>
-      </View>
+        <View style={styles.info}>
+          <Text style={styles.name} numberOfLines={1}>
+            {name}
+          </Text>
+          <Text style={styles.meta} numberOfLines={1}>
+            {formatDuration(durationMs)} · {formatMoment(createdAt)}
+          </Text>
+        </View>
+      </Pressable>
       <View style={styles.actions}>
         {onToggleFavorite ? (
           <Pressable
@@ -62,11 +64,12 @@ export function MaterialRow({
           </Pressable>
         ) : null}
       </View>
-    </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
