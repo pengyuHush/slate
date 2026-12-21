@@ -28,7 +28,7 @@ app="$(find "$stage/build/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.
 test -f "$app/main.jsbundle"
 test ! -e "$app/SlateSpeech.bundle"
 exe="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
-lipo -verify_arch arm64 "$app/$exe"
+lipo "$app/$exe" -verify_arch arm64
 mkdir -p "$stage/Payload" release
 cp -R "$app" "$stage/Payload/"
 dest="$PWD/release/slate-$(node -p "require('./app.json').expo.version")-ios-base.ipa"

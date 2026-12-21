@@ -18,7 +18,7 @@ for path in runtime.rglob('*.xcframework'):
         info = plistlib.loads((library / 'Info.plist').read_bytes())
         library = library / info['CFBundleExecutable']
     print('Checking', library, flush=True)
-    subprocess.run(['lipo', '-verify_arch', 'arm64', library], check=True)
+    subprocess.run(['lipo', library, '-verify_arch', 'arm64'], check=True)
     name = 'sherpa' if 'sherpa' in path.stem.lower() else 'ort'
     target = runtime / f'libslate_{name}.a'
     shutil.copyfile(library, target)
