@@ -1,0 +1,10 @@
+id: DOC-2026-12-21-slate-0-2-3
+title: 补录 Slate 0.2.3 及此前未同步的功能与构建文档
+type: docs
+status: DOC_UPDATED
+created: '2026-12-21'
+description: 仅记录文档核对，不补签历史审批，不变更原功能状态。
+acceptance_criteria:
+- 总览与索引可定位当前实现和构建脚本
+- 区分历史设计、现行交互和未验证事项
+- 文档和决策通过 KDD 格式检查

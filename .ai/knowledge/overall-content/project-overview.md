@@ -1,73 +1,73 @@
-# 项目整体说明
+---
+schema_version: kdd-knowledge/v1
+id: OVERVIEW-slate
+version: 0.2.3
+title: 成片 · Slate 项目总览
+document_type: overview
+summary: 更新本地存储、原生模块与双端构建方式。
+repos:
+- slate
+modules:
+- app
+- src/store/index.ts
+- src/lib/fs.ts
+- modules
+- scripts
+symbols:
+- src/lib/fs.ts#writeJsonAtomic
+contracts:
+- 计划数据库与相册副本分别管理
+tags:
+- slate
+- video
+authority: draft
+valid_from: 0.2.3
+valid_until: null
+supersedes: []
+refs:
+- .ai/specs/DOC-2026-12-21-slate-0-2-3.yaml
+evidence:
+- git main@0985b2a
+- .ai/plans/DOC-2026-12-21-slate-0-2-3.execution.yaml
+content_hash: sha256:ff9c38fae672f4701d66db95df943c2e3550817f3d003e9e463eb78f2f591d4f
+scope: single-repo
+---
 
-## 项目定位
+# 成片 · Slate 项目总览
 
-成片（Slate，`D:\slate`）是一款面向个人与家人小范围使用的手机拍摄辅助 App：把热点短视频（抖音竖版视频）拆解成「参考镜头」，再按镜头逐条拍摄，最终把素材按镜头名称在本地归档，方便整体导出到 PC 剪辑。
+更新于 2026-12-21，关联 DOC-2026-12-21-slate-0-2-3。依据本地 main 的 `0985b2a`（0.2.3）核对。本文为未合并的 draft，历史 Spec 保留当时的设计与验证记录。
 
-iOS / Android 通用，单代码库。
+成片帮助个人把参考视频拆成镜头，按计划逐条拍摄，再将素材整理成 ZIP 交给电脑剪辑。无需账号，计划和媒体保存在本机。详见[功能索引](../feature-introduction/feature-index.md)。
 
-## 技术栈（已确认）
+## 从页面到文件
 
-| 项目 | 选型 | 说明 |
+| 层次 | 实现 | 维护时关注 |
 | --- | --- | --- |
-| 框架 | React Native + Expo (SDK 52+) | 单代码库出 iOS / Android；开发期用 Expo Go 真机调试 |
-| 语言 | TypeScript (strict) | |
-| 路由 | expo-router | 文件式路由 |
-| 状态 | zustand + 本地持久化（AsyncStorage 或 expo-sqlite） | 单机、无后端 |
-| 视频播放 | expo-video | 参考镜头按时间区间循环播放 |
-| 视频导入 | expo-image-picker（library） / expo-document-picker | 读取相册或本地文件 |
-| 拍摄 | Android 系统相机直返，iOS 内置相机 | 两端拍完自动展开当前镜头素材并另存系统相册，保留相册手选 |
-| 文件系统 | expo-file-system | 素材按镜头名称归档到 App 文档目录 |
-| 压缩导出 | archiver 不可用 → 用 expo-file-system + JS zip 库（如 `fflate`） | 导出 zip 到可分享目录 |
-| 分享 | expo-sharing | 隔空投送 / 微信发送 |
-| 构建 | EAS Build（云构建） | 本机无 Java/Android SDK，本地无法出包 |
+| 页面 | Expo SDK 58、React Native、TypeScript、Expo Router | `app/(tabs)` 提供四个主入口，计划流程在 `app/plan/[planId]`，iOS 录制在 `app/capture.tsx` |
+| 业务 | `src/domain`、`src/store/index.ts` | Zustand 协调操作。区间校验、镜头序号、删除范围与导出树由领域逻辑处理 |
+| 持久化 | `src/lib/fs.ts`、expo-file-system | `Documents/Slate/db.json` 存元数据，先写临时文件，再把旧库移到 `db.prev.json`，最后替换正式库 |
+| 媒体 | expo-image-picker、expo-video、`src/lib/thumbs.ts` | 参考视频复制进沙盒，参考镜头只记时间区间。分析缓存可重建，系统相册里的录像副本独立占用空间 |
+| 导出 | `src/lib/zip.ts`、fflate、expo-sharing | 优先流式写入，失败时仅对不超过 150 MiB 的素材回退到内存打包。按计划名和镜头序号组织文件，保留空目录 |
 
-## 目录结构（规划）
+## 原生能力与降级
 
-```text
-app/                     expo-router 路由（页面）
-  (tabs)/                首页 / 镜头库 / 素材 / 我的
-  plan/[id].tsx          拍摄计划详情
-  plan/[id]/shoot/[shotId].tsx  拍摄执行
-  reference/[id].tsx     参考视频拆解
-  select-clips.tsx       选择参考镜头
-  archive/[id].tsx       素材归档 / 导出
-src/
-  components/            UI 原子与业务组件（对应 .pen 组件）
-  features/              领域逻辑（plan / reference / clip / shot / material / export）
-  store/                 zustand store 与持久化
-  lib/                    文件系统、视频、时间格式
-  theme/                 设计 token（颜色 / 字体 / 圆角 / 间距）
-assets/                  图标、占位图
-```
+- `modules/capture-kit` 负责 Android 系统录像、iOS 内置相机及相册写入。手动导入独立于录制，Android 原始媒体复制见 `modules/original-media-copy`。
+- [离线拆镜](../../../modules/shot-analysis/README.md)在设备上解码并提取帧差，JS 检测切点。分析不可用时仍能手动选区。
+- [离线语音](../../../modules/offline-speech/README.md)使用 sherpa-onnx 和 VoxNexus 中文模型。缺少原生能力时可用键盘。模型与许可文件由构建者本地准备。
+- Expo Go 和 Web 可用于部分界面预览。验证上述能力要安装包含对应模块的原生包。
 
-## 核心模块
+## 构建与排障
 
-- **拍摄计划（plan）**：创建的容器，含名称、期数、描述、参考视频、镜头清单。
-- **参考视频（reference）**：导入的本地视频文件副本 + 时长 + 缩略图。
-- **参考镜头（clip）**：参考视频上的时间区间 `[startMs, endMs]` + 名称 + 标签；不物理裁剪，播放时按区间 seek。
-- **标签（tag）**：可增删改查，内置「工人出镜 / 博主出镜 / 网络素材」。
-- **镜头（shot）**：进入拍摄计划的参考镜头副本（带序号），承载拍摄素材。
-- **素材（material）**：手机拍摄的视频文件，含时长、时间、收藏标记。
-- **归档（archive/export）**：`<计划名>/<序号>_<镜头名>/<素材>.mp4` 结构，支持 zip 导出。
+完整命令见[仓库 README](../../../README.md)。先核对 `app.json` 与 `package.json` 的版本，再根据目标选择流程。
 
-## 运行与验证
+| 目标 | 操作与检查 |
+| --- | --- |
+| Android | 准备模型后在 Windows 运行 `npm run build:apk:wsl`，由 `scripts/build-apk.ps1` 调用 WSL 脚本。默认递增版本，同版本重打用 `npm run build:apk:wsl -- -NoBump`，会覆盖同名 APK |
+| iPhone 基础包 | `.github/workflows/ios-unsigned.yml` 调用 `scripts/build-ios.sh`，云端只准备运行库。下载 `slate-ios-base-编号` 原始 ZIP，尚缺授权资源和签名 |
+| iPhone 安装包 | Windows 执行 `python scripts/finish-ios.py <基础包路径>`，校验并补入本地模型和许可，得到 `release/slate-<版本>-ios-unsigned.ipa`。本地签名后才能安装，签名凭据、模型和完整 IPA 不提交 Git |
 
-- 安装：`npm install`
-- 启动：`npx expo start`（Expo Go 扫码）
-- 类型检查：`npx tsc --noEmit`
-- lint：`npx expo lint`
-- 测试：`npm test`（Vitest / jest-expo，待 Coder 阶段落地）
-- 构建：`eas build -p android --profile preview` / `-p ios`
+若 iOS 静态库检查失败，先看 `scripts/ios-libraries.py` 选出的 XCFramework 条目是否为 iPhoneOS arm64 真机库。脚本对已是普通归档的库直接复制，对通用库先用 `lipo` 提取 arm64，再用 `ar -t` 检查。链接阶段检查 `OfflineSpeech.podspec` 引用的 sherpa、ort 和 CoreML。构建脚本存在不代表已通过签名安装或真机验收。
 
-## 关键约束
+## 验证入口
 
-- 无后端、无账号体系；所有数据留在本机。
-- Android 确认录制后直接接收文件并加入镜头，另存相册失败不影响镜头素材。iOS 使用 AVFoundation 录制 MOV，入库后通过 PhotoKit 仅请求添加权限，原片复制完成后清理临时文件。拒绝相册写入仍保留镜头素材。相册手选只用于导入已有视频。
-- 参考镜头按元数据区间存储，不重新编码视频，避免引入 ffmpeg 依赖。
-- 竖版 9:16 优先；横版素材按 contain 显示。
-
-## last_validated
-
-- date: 2026-12-01
-- commit: unknown（greenfield，尚未 git init）
+运行 `npm run typecheck`、`npm run lint` 和 `npm run test:all`。权限、解码性能、相册写入与分享按[真机清单](../../notes/self-test-manual.md)另验。

@@ -1,0 +1,73 @@
+spec_id: DOC-2026-12-21-slate-0-2-3
+mode: retrospective
+baseline: main@0985b2a
+changes:
+  1e2d654..92dc6ba: 拆解、返回栈、全屏对照、原片导入与双入口
+  0db75bc: WSL APK 脚本
+  2d3fd39: Android 相机权限、自动展示与相册写入
+  5adad93: 0.2.3 拆镜、预览、语音、iOS 原片与未签名构建
+  f8ada9b: 运行库缓存及本地模型组装
+  5ebdc24: 固定 C 头文件、Windows 签名说明
+  0bebca2: 链接真机静态库和 CoreML
+  30bc7ba: 修正 lipo 输入顺序
+  0985b2a: 通用归档先提取 arm64 再校验
+verification:
+- npm run test:all 两次均为 Vitest 113/113，Jest 50/51。src/__tests__/voice.rtest.tsx:26 的 iOS 长按用例超时，原因未确定。
+- npm run test:ui -- --ci --runInBand 通过 51/51。
+- BUG-2026-12-18-android-capture-gallery 仅记录当时的小米相册发布验证。本次未构建、签名或执行真机回归。
+lesson_decision:
+  action: skip
+  reason: 仅补录当前实现，语音测试超时尚无根因证据。
+decisions:
+  document:
+    schema_version: document-decision/v1
+    spec_id: DOC-2026-12-21-slate-0-2-3
+    document_type: overview
+    action: update
+    reason: 更新本地存储、原生模块与双端构建方式。
+    target: .ai/knowledge/overall-content/project-overview.md
+    sources: []
+    evidence:
+    - git main@0985b2a
+    decided_by: agent
+    decided_at: '2026-12-21T11:58:12.564932Z'
+    override_reason: null
+  feature:
+    schema_version: document-decision/v1
+    spec_id: DOC-2026-12-21-slate-0-2-3
+    document_type: feature
+    action: update
+    reason: 同步逐帧拆解、候选批量提取、拍摄入库、预览与离线输入。
+    target: .ai/knowledge/feature-introduction/FEATURE-2026-12-01-shooting-plan-assistant.md
+    sources: []
+    evidence:
+    - git main@0985b2a
+    decided_by: agent
+    decided_at: '2026-12-21T11:58:12.564932Z'
+    override_reason: null
+  index:
+    schema_version: document-decision/v1
+    spec_id: DOC-2026-12-21-slate-0-2-3
+    document_type: overview
+    action: update
+    reason: 替换初始化占位信息，按任务连接当前实现与历史记录。
+    target: .ai/knowledge/feature-introduction/feature-index.md
+    sources: []
+    evidence:
+    - git main@0985b2a
+    decided_by: agent
+    decided_at: '2026-12-21T11:58:12.564932Z'
+    override_reason: null
+  manual:
+    schema_version: document-decision/v1
+    spec_id: DOC-2026-12-21-slate-0-2-3
+    document_type: feature
+    action: update
+    reason: 按当前原生客户端补齐拆镜、离线语音、相册与权限回归步骤。
+    target: .ai/notes/self-test-manual.md
+    sources: []
+    evidence:
+    - git main@0985b2a
+    decided_by: agent
+    decided_at: '2026-12-21T11:58:12.564932Z'
+    override_reason: null

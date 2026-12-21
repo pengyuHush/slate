@@ -1,0 +1,15 @@
+{
+  "schema_version": "spec-state/v2",
+  "spec_id": "DOC-2026-12-21-slate-0-2-3",
+  "current_state": "DOC_UPDATED",
+  "revision": 1,
+  "updated_by_session": "DOC-2026-12-21-slate-0-2-3",
+  "updated_at": "2026-12-21T11:58:12.564932Z",
+  "history": [
+    {
+      "event": "DOC_UPDATED",
+      "actor": "DOC-2026-12-21-slate-0-2-3",
+      "at": "2026-12-21T11:58:12.564932Z"
+    }
+  ]
+}
