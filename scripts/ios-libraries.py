@@ -21,7 +21,12 @@ for path in runtime.rglob('*.xcframework'):
     subprocess.run(['lipo', library, '-verify_arch', 'arm64'], check=True)
     name = 'sherpa' if 'sherpa' in path.stem.lower() else 'ort'
     target = runtime / f'libslate_{name}.a'
-    shutil.copyfile(library, target)
+    with library.open('rb') as binary:
+        thin_archive = binary.read(8) == b'!<arch>\n'
+    if thin_archive:
+        shutil.copyfile(library, target)
+    else:
+        subprocess.run(['lipo', library, '-thin', 'arm64', '-output', target], check=True)
     subprocess.run(['ar', '-t', target], check=True, stdout=subprocess.DEVNULL)
     selected.add(name)
 if selected != {'sherpa', 'ort'}:
