@@ -25,6 +25,7 @@ for (const [url, hash] of artifacts[platform]) {
   const archive = 'vendor/' + url.split('/').pop();
   if (!check) {
     mkdirSync(dir, { recursive: true });
+    mkdirSync(dirname(archive), { recursive: true });
     if (!existsSync(archive)) execFileSync('curl', ['-fLsS', '--retry', '2', '--remove-on-error', url, '-o', archive]);
     const bytes = readFileSync(archive);
     if (createHash('sha256').update(bytes).digest('hex') !== hash) throw Error('Invalid ' + archive);

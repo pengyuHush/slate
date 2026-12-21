@@ -6,6 +6,8 @@ on:
     paths:
       - .github/workflows/ios-unsigned.yml
       - scripts/build-ios.sh
+      - modules/*/ios/**
+      - modules/offline-speech/prepare.mjs
 permissions:
   contents: read
 concurrency:
