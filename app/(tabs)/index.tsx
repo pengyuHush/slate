@@ -1,11 +1,13 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
-import React, { useMemo } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useMemo, useRef } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState, SectionHeader } from '../../src/components/SectionHeader';
 import { PlanRow } from '../../src/components/PlanRow';
-import { planStats, planShots, nextShootingShot } from '../../src/domain/shot';
+import { resumeRound } from '../../src/domain/shootingRound';
+import { allShots, scopeName } from '../../src/components/FieldFilters';
+import { planStats } from '../../src/domain/shot';
 import { useStore } from '../../src/store';
 import { colors, fontSize, radius, space } from '../../src/theme/design';
 
@@ -17,6 +19,8 @@ export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const db = useStore((state) => state.db);
+  const opening = useRef(false);
+  useFocusEffect(useCallback(() => { opening.current = false; }, []));
 
   const plans = useMemo(() => [...db.plans].sort((a, b) => b.updatedAt - a.updatedAt), [db.plans]);
 
@@ -24,23 +28,25 @@ export default function HomeScreen() {
     () =>
       plans.map((plan) => {
         const stats = planStats(db, plan.id);
-        const shots = planShots(db, plan.id);
-        const thumbUri = db.references.find((r) => r.planId === plan.id && r.thumbUri)?.thumbUri ?? null;
-        return { plan, stats, shots, thumbUri };
+        const thumbUri = db.references.find((r) => r.planId === plan.id && r.thumbUri)?.thumbUri ?? plan.extras?.find(e => e.thumbUri)?.thumbUri ?? null;
+        return { plan, stats, thumbUri };
       }),
     [plans, db],
   );
 
   const active = summaries.filter((item) => item.stats.shotCount > 0 && !item.stats.completed);
-  const hero = active[0];
+  const recent = summaries.find(item => item.plan.id === db.lastRoundPlanId);
+  const current = recent && resumeRound(db, recent.plan.id);
+  const hero = current ? recent : active[0];
   const remainingShots = active.reduce((sum, item) => sum + (item.stats.shotCount - item.stats.shotDone), 0);
 
-  const subtitle = useMemo(() => {
+  const subtitle = (() => {
     const today = weekdayLabel(new Date());
     if (!summaries.length) return '还没有拍摄计划，先建一个';
-    if (!remainingShots) return `${today} · 计划的镜头都拍完了`;
-    return `${today} · 还有 ${remainingShots} 个镜头没拍`;
-  }, [summaries.length, remainingShots]);
+    if (!summaries.some(item => item.stats.shotCount)) return '暂无拍摄目标';
+    if (!remainingShots) return `${today} · 所有拍摄目标已通过`;
+    return `${today} · 还有 ${remainingShots} 个镜头待处理`;
+  })();
 
   return (
     <View style={styles.screen}>
@@ -68,9 +74,11 @@ export default function HomeScreen() {
             accessibilityRole="button"
             accessibilityLabel={`继续拍摄 ${hero.plan.title}`}
             onPress={() => {
-              const next = nextShootingShot(db, hero.plan.id);
-              if (next) router.push(`/plan/${hero.plan.id}/shoot/${next.id}`);
-              else router.push(`/plan/${hero.plan.id}`);
+              if (opening.current) return;
+              opening.current = true;
+              router.push(current && hero.plan.round
+                ? { pathname: '/plan/[planId]', params: { planId: hero.plan.id, resume: current.id, resumeRoundId: hero.plan.round.id } }
+                : `/plan/${hero.plan.id}`);
             }}
             style={styles.hero}
           >
@@ -96,8 +104,8 @@ export default function HomeScreen() {
             ) : null}
             <View style={styles.heroBadge}>
               <View style={styles.liveDot} />
-              <Text style={styles.heroBadgeText}>
-                进行中 · 剩 {hero.stats.shotCount - hero.stats.shotDone} 个镜头
+              <Text style={styles.heroBadgeText} numberOfLines={1}>
+                {current ? scopeName(db.tags, hero.plan.round?.filter ?? allShots) : '进行中'} · 全片剩 {hero.stats.shotCount - hero.stats.shotDone} 镜
               </Text>
             </View>
             <View style={styles.heroRow}>
@@ -105,8 +113,10 @@ export default function HomeScreen() {
                 <Text style={styles.heroTitle} numberOfLines={1}>
                   {hero.plan.title}
                 </Text>
-                <Text style={styles.heroMeta}>
-                  {hero.stats.shotCount} 个镜头 · 已拍 {hero.stats.shotDone}
+                <Text style={styles.heroMeta} numberOfLines={1}>
+                  {current
+                    ? `继续拍摄 · ${String(hero.plan.editOrder.indexOf(current.id) + 1).padStart(2, '0')} ${current.name}`
+                    : `已拍 ${hero.stats.captured} · 已通过 ${hero.stats.shotDone}/${hero.stats.shotCount}`}
                 </Text>
               </View>
               <View style={styles.heroPlay}>
@@ -116,7 +126,7 @@ export default function HomeScreen() {
           </Pressable>
         ) : null}
 
-        <SectionHeader title="进行中" actionLabel={plans.length ? `全部 ${plans.length} 个` : undefined} />
+        <SectionHeader title="全部计划" actionLabel={plans.length ? `全部 ${plans.length} 个` : undefined} />
 
         {summaries.length === 0 ? (
           <EmptyState
@@ -131,7 +141,8 @@ export default function HomeScreen() {
               <PlanRow
                 key={plan.id}
                 title={plan.title}
-                meta={`${stats.shotCount} 个镜头 · ${stats.completed ? '已完成' : stats.shotDone ? `已拍 ${stats.shotDone}` : '未开始'}`}
+                meta={stats.shotCount ? `${stats.shotCount} 个镜头 · ${stats.completed ? '已完成 · ' : ''}已拍 ${stats.captured} · 已通过 ${stats.shotDone}`
+                  : plan.extras?.length ? `临时加拍 · ${plan.extras.length} 条` : '暂无拍摄目标'}
                 progress={stats.shotCount ? stats.shotDone / stats.shotCount : 0}
                 thumbUri={thumbUri}
                 onPress={() => router.push(`/plan/${plan.id}`)}
@@ -191,6 +202,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: space.lg,
     left: space.lg,
+    maxWidth: '90%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,

@@ -3,67 +3,48 @@ import { StyleSheet, Text, View } from 'react-native';
 import { formatBytes } from '../domain/format';
 import { colors, fontSize, radius, space } from '../theme/design';
 
-export interface FolderRow {
-  key: string;
-  name: string;
-  count: number;
-}
+import { reasons, takeLabel, type Manifest } from '../domain/exportTree';
 
-export interface FolderCardProps {
-  rootName: string;
-  totalBytes: number;
-  rows: FolderRow[];
-  favoriteCount: number;
-}
-
-/** 设计稿 Folder Card（Gkycp）：本地文件夹树 + 收藏虚拟目录 */
-export function FolderCard({ rootName, totalBytes, rows, favoriteCount }: FolderCardProps) {
+export function FolderCard({ tree, destinations }: { tree: Manifest; destinations: Map<string, string> }) {
+  const { unshot, removed, noPreferred, pendingReview, excludedExtras = 0 } = tree.counts;
+  const excluded = tree.counts.excluded - excludedExtras;
+  const summary = [
+    unshot && `未拍 ${unshot} 镜`, removed && `已移除 ${removed} 镜`,
+    noPreferred && `未选首选 ${noPreferred} 镜`, pendingReview && `待复核 ${pendingReview} 条`,
+    excluded && `已排除 ${excluded} 条`,
+  ].filter(Boolean).join(' · ');
   return (
     <View style={styles.card}>
       <View style={styles.header}>
         <Text style={styles.title}>本地文件夹</Text>
-        <Text style={styles.size}>{formatBytes(totalBytes)}</Text>
+        <Text style={styles.size}>{tree.fileCount} 条 · {formatBytes(tree.totalBytes)}</Text>
       </View>
-
+      {!!summary && <Text style={styles.size}>{summary}</Text>}
+      {excludedExtras > 0 && <Text style={styles.size}>未包含 {excludedExtras} 条临时加拍</Text>}
       <View style={styles.rootRow}>
         <Text style={styles.folderGlyph}>📁</Text>
-        <Text style={styles.rootName} numberOfLines={1}>
-          {rootName}
-        </Text>
-        <Text style={styles.meta}>{rows.length + (favoriteCount > 0 ? 1 : 0)} 个文件夹</Text>
+        <Text style={styles.rootName}>{tree.rootName}</Text>
       </View>
-
-      {rows.map((row) => (
-        <View key={row.key} style={styles.row}>
-          <Text style={styles.folderGlyphSmall}>📂</Text>
-          <Text style={styles.rowName} numberOfLines={1}>
-            {row.name}
-          </Text>
-          <Text style={styles.meta}>{row.count} 条</Text>
+      {tree.dirs.map(dir => (
+        <View key={dir.kind === 'extra' ? 'extra' : 'shot-' + dir.id}>
+          <View style={styles.row}>
+            <Text style={styles.folderGlyphSmall}>📂</Text>
+            <Text style={styles.rowName}>{dir.dirName}</Text>
+            <Text style={styles.meta}>{dir.files.length} 条</Text>
+          </View>
+          {!!dir.note && <Text style={styles.detail}>{dir.note}</Text>}
+          {dir.files.map(file => (
+            <Text key={file.id} style={styles.detail}>
+              {file.name} · {formatBytes(file.size)} · {destinations.get(file.id)}
+            </Text>
+          ))}
+          {dir.missing.map(file => (
+            <Text key={file.id} style={[styles.detail, { color: colors.accent }]}>
+              {takeLabel(dir, file.takeNo)} · {reasons[file.reason ?? 'missing']}
+            </Text>
+          ))}
         </View>
       ))}
-
-      {favoriteCount > 0 ? (
-        <View style={styles.row}>
-          <Text style={[styles.folderGlyphSmall, { color: colors.accent }]}>★</Text>
-          <Text style={styles.rowName}>收藏</Text>
-          <Text style={styles.meta}>{favoriteCount} 条</Text>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-export interface StatPillProps {
-  value: string;
-  label: string;
-}
-
-export function StatPill({ value, label }: StatPillProps) {
-  return (
-    <View style={styles.pill}>
-      <Text style={styles.pillValue}>{value}</Text>
-      <Text style={styles.pillLabel}>{label}</Text>
     </View>
   );
 }
@@ -80,7 +61,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 5, paddingLeft: space.md },
   rowName: { flex: 1, fontSize: fontSize.body, color: colors.textSecondary },
   meta: { fontSize: fontSize.xs, color: colors.textTertiary },
-  pill: { flex: 1, backgroundColor: colors.surface, borderRadius: radius.lg, paddingVertical: space.md, paddingHorizontal: space.md, gap: 2 },
-  pillValue: { fontSize: fontSize.title, fontWeight: '700', color: colors.textPrimary },
-  pillLabel: { fontSize: fontSize.xs, color: colors.textTertiary },
+  detail: { paddingLeft: space.xl, fontSize: fontSize.sm, color: colors.textSecondary, lineHeight: 22 },
 });

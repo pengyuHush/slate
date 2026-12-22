@@ -5,6 +5,7 @@ struct CaptureFormatDescriptor {
   let width: Int
   let height: Int
   let fps: Int
+  let frameDuration: CMTime
   let hdr: Bool
   let format: AVCaptureDevice.Format
 
@@ -23,50 +24,23 @@ enum CaptureFormatCatalog {
   /// 4K60 优先，其次 4K30、1080p60、1080p30。
   /// 只返回真正存在的档位；没有任何一档时返回空数组。
   static func availableFormats(for device: AVCaptureDevice) -> [CaptureFormatDescriptor] {
-    var best: [String: AVCaptureDevice.Format] = [:]
-
+    var best: [String: CaptureFormatDescriptor] = [:]
     for format in device.formats {
-      let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-      let maxRate = format.videoSupportedFrameRateRanges.map { $0.maxFrameRate }.max() ?? 0
-      let is4K = dimensions.width == 3840 && dimensions.height == 2160
-      let is1080p = dimensions.width == 1920 && dimensions.height == 1080
-
-      let id: String?
-      if is4K && maxRate >= 59.5 {
-        id = "2160p60"
-      } else if is4K && maxRate >= 29.5 {
-        id = "2160p30"
-      } else if is1080p && maxRate >= 59.5 {
-        id = "1080p60"
-      } else if is1080p && maxRate >= 29.5 {
-        id = "1080p30"
-      } else {
-        id = nil
-      }
-
-      guard let id else { continue }
-      // 同一档位有 HDR 和非 HDR 两个 format 时，优先保留 HDR。4K60 的优先顺序不受影响。
-      if let existing = best[id] {
-        if format.isVideoHDRSupported && !existing.isVideoHDRSupported {
-          best[id] = format
-        }
-      } else {
-        best[id] = format
+      let size = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+      guard (size.width == 3840 && size.height == 2160) ||
+            (size.width == 1920 && size.height == 1080) else { continue }
+      let ranges = format.videoSupportedFrameRateRanges.map { ($0.minFrameDuration, $0.maxFrameDuration) }
+      for fps in [60, 30] {
+        guard let duration = CaptureChecks.frameDuration(fps: fps, ranges: ranges) else { continue }
+        let id = "\(size.height)p\(fps)"
+        if let existing = best[id], existing.hdr || !format.isVideoHDRSupported { continue }
+        best[id] = CaptureFormatDescriptor(
+          id: id, width: Int(size.width), height: Int(size.height), fps: fps,
+          frameDuration: duration, hdr: format.isVideoHDRSupported, format: format
+        )
       }
     }
-
-    return ["2160p60", "2160p30", "1080p60", "1080p30"].compactMap { id in
-      guard let format = best[id] else { return nil }
-      let is4K = id.hasPrefix("2160")
-      return CaptureFormatDescriptor(
-        id: id,
-        width: is4K ? 3840 : 1920,
-        height: is4K ? 2160 : 1080,
-        fps: id.hasSuffix("60") ? 60 : 30,
-        hdr: format.isVideoHDRSupported,
-        format: format
-      )
-    }
+    return ["2160p60", "2160p30", "1080p60", "1080p30"].compactMap { best[$0] }
   }
 
   static func backCameraFormatsPayload() -> [String: Any] {

@@ -20,9 +20,11 @@ export interface RecordedVideo {
   fileName: string;
   fileSize: number;
   codec: 'hevc' | 'h264';
+  warning?: string;
 }
 
 export interface CaptureReadyEvent {
+  position?: CapturePosition;
   formats: CaptureFormat[];
   activeFormatId: string | null;
 }
@@ -32,21 +34,25 @@ export interface CaptureErrorEvent {
   message: string;
 }
 
+type RecordingEvent<T = unknown> = NativeSyntheticEvent<T & { recordingId: string }>;
+
 export interface CapturePreviewProps extends Pick<ViewProps, 'style'> {
   position?: CapturePosition;
   onReady?: (event: NativeSyntheticEvent<CaptureReadyEvent>) => void;
   onFormatChanged?: (event: NativeSyntheticEvent<{ formatId: string }>) => void;
-  onRecordingStarted?: (event: Record<string, never>) => void;
-  onRecordingTick?: (event: NativeSyntheticEvent<{ durationMs: number }>) => void;
-  onRecordingFinished?: (event: NativeSyntheticEvent<RecordedVideo>) => void;
+  onRecordingStarted?: (event: RecordingEvent) => void;
+  onRecordingTick?: (event: RecordingEvent<{ durationMs: number }>) => void;
+  onRecordingFinished?: (event: RecordingEvent<RecordedVideo>) => void;
+  onRecordingFailed?: (event: RecordingEvent<CaptureErrorEvent>) => void;
   onError?: (event: NativeSyntheticEvent<CaptureErrorEvent>) => void;
   onTilt?: (event: NativeSyntheticEvent<{ rollDegrees: number }>) => void;
 }
 
 /** 原生 View 暴露给 ref 的方法 */
 export interface CapturePreviewHandle {
-  startRecording(formatId?: string): Promise<void>;
-  stopRecording(): Promise<void>;
+  startRecording(recordingId: string, formatId?: string): Promise<void>;
+  stopRecording(recordingId: string): Promise<void>;
+  isRecording(recordingId: string): Promise<boolean>;
   setFormat(formatId: string): Promise<void>;
   setTorch(enabled: boolean): Promise<void>;
   setZoom(factor: number): Promise<void>;

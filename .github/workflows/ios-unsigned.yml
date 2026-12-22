@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/ios-unsigned.yml
       - scripts/build-ios.sh
+      - scripts/check-ios-capture.swift
       - scripts/ios-libraries.py
       - modules/*/ios/**
       - modules/offline-speech/prepare.mjs

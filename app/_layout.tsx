@@ -48,13 +48,13 @@ export default function RootLayout() {
   useEffect(() => {
     if (!saveError || lastSaveError.current === saveError) return;
     lastSaveError.current = saveError;
-    Alert.alert('本地保存失败', `${saveError}\n\n请检查设备存储空间，必要时重启 App 后重试。`);
+    Alert.alert('本地保存失败', `${saveError}\n\n请检查设备存储空间，然后重试刚才的操作。`);
   }, [saveError]);
 
-  const retry = () => {
+  const retry = (rebuild = false) => {
     setRetrying(true);
     setBootError(null);
-    init()
+    init(rebuild)
       .catch((error: unknown) => {
         setBootError(error instanceof Error ? error.message : '本地数据加载失败');
       })
@@ -67,11 +67,16 @@ export default function RootLayout() {
         <Text style={styles.errorTitle}>本地数据读不出来</Text>
         <Text style={styles.errorText}>{bootError}</Text>
         <Text style={styles.errorHint}>
-          数据文件可能损坏。App 会自动备份损坏的文件并从空库启动，原始文件留在 Slate 目录下的 db.corrupt-*.json。
+          已停止写入，未自动清除本地数据。请检查存储空间和文件访问权限。
         </Text>
-        <Pressable accessibilityRole="button" onPress={retry} style={styles.retryBtn} disabled={retrying}>
+        <Pressable accessibilityRole="button" onPress={() => retry()} style={styles.retryBtn} disabled={retrying}>
           <Text style={styles.retryText}>{retrying ? '重试中…' : '重试'}</Text>
         </Pressable>
+        {bootError.startsWith('初筛进度损坏') && (
+          <Pressable accessibilityRole="button" onPress={() => retry(true)} disabled={retrying}>
+            <Text style={{color: colors.accent}}>仅重建损坏的初筛进度</Text>
+          </Pressable>
+        )}
       </View>
     );
   }

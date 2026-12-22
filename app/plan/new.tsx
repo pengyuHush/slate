@@ -23,18 +23,23 @@ export default function PlanFormScreen() {
   const [error, setError] = useState<string | null>(null);
 
 
-  const submit = () => {
+  const [busy,setBusy]=useState(false);
+  const submit = async () => {
+    if (busy) return;
     if (!title.trim()) {
       setError('给计划起个名字吧');
       return;
     }
+    setBusy(true);
+    try {
     if (editingId) {
-      updatePlan(editingId, { title, episode, description });
+      await updatePlan(editingId, { title, episode, description });
       router.back();
       return;
     }
-    const id = createPlan({ title, episode, description });
+    const id = await createPlan({ title, episode, description });
     router.replace(`/plan/${id}`);
+    } catch { setError('计划保存失败，请重试'); } finally { setBusy(false); }
   };
 
   return (
@@ -83,7 +88,7 @@ export default function PlanFormScreen() {
         </ScrollView>
 
         <View style={styles.footer}>
-          <PrimaryButton label={editingId ? '保存修改' : '创建计划'} onPress={submit} />
+          <PrimaryButton label={editingId ? '保存修改' : '创建计划'} loading={busy} onPress={submit} />
         </View>
       </KeyboardAvoidingView>
     </ScreenShell>

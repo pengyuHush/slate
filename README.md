@@ -1,8 +1,8 @@
 # 成片 · Slate
 
-一款离线拍摄助手（Android / iOS）。把参考视频手动或[自动拆成镜头](modules/shot-analysis/README.md)，逐条对照拍摄或导入素材，最后按镜头打包成 ZIP，交给电脑剪辑。
+一款离线拍摄助手（Android / iOS）。把参考视频手动或[自动拆成镜头](modules/shot-analysis/README.md)，按人物、光线等条件筛选清单，连续拍摄或导入素材。临时加拍可直接交付，也可移入镜头后初筛。同一镜头有多条素材时，用「同镜 PK」逐轮对比，最后确认首选。收工时检查遗漏，按评级和固定条次分包交付，每包附 CSV 清单。
 
-计划和素材保存在本机，卸载前请先导出。
+**从 0.2.4 至 0.2.7 升级保留 V2 计划和素材，无需卸载。** 更早的 V1 数据库不支持迁移，请先用原版导出并核对原片。卸载会删除本机应用数据，导出包不能还原计划。
 
 ## 开发
 
@@ -40,6 +40,8 @@ npm run build:apk:wsl -- -NoBump    # 保持版本，覆盖同名 APK
 产物为 `release/slate-<版本>-arm64-release.apk`。脚本复用 WSL 的原生工程和依赖，依赖变更后需在 `~/slate` 同步更新。
 
 ## iPhone 自用版（Windows）
+
+0.2.6 更新了 iOS 相机接口，请使用本版源码重新构建基础包。
 
 1. 在 [GitHub Actions](https://github.com/pengyuHush/slate/actions/workflows/ios-unsigned.yml) 运行工作流，下载 `slate-ios-base-编号.zip`。
 2. 在同版本源码中放好[授权模型和许可文件](modules/offline-speech/README.md)，用 Python 3.10+ 执行 `python scripts/finish-ios.py "<基础包 ZIP 路径>"`。

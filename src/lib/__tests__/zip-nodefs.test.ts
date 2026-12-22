@@ -145,30 +145,29 @@ describe('writeZip 真实磁盘', () => {
     const out = new File('file:///out/multi.zip');
     await writeZip(out, [
       { name: '计划/' },
+      { name: '计划/清单.csv', data: new Uint8Array([1, 2]), size: 2 },
       { name: '计划/01_a/a.bin', uri: 'file:///src/a.bin' },
       { name: '计划/02_空目录/' },
       { name: '计划/03_b/b.bin', uri: 'file:///src/b.bin' },
     ]);
 
     const unzipped = unzipSync(new Uint8Array(readFileSync(toPath('file:///out/multi.zip'))));
+    expect([...unzipped['计划/清单.csv']]).toEqual([1, 2]);
     expect(Array.from(unzipped['计划/01_a/a.bin'] ?? [])).toEqual([1, 2, 3, 4, 5]);
     expect(Array.from(unzipped['计划/03_b/b.bin'] ?? [])).toEqual([9, 9, 9]);
     expect(Object.keys(unzipped)).toContain('计划/02_空目录/');
   });
 
-  it('重复导出同一个目标文件时是覆盖，不会残留上一次的条目', async () => {
+  it('同名冲突保留原包', async () => {
     writeFileSync(path.join(root, 'src', 'c.bin'), Buffer.from([7]));
     const out = new File('file:///out/repeat.zip');
     await writeZip(out, [
       { name: '计划/' },
       { name: '计划/01/c.bin', uri: 'file:///src/c.bin' },
     ]);
-    await writeZip(out, [
-      { name: '计划/' },
-      { name: '计划/02/重新导出.bin', uri: 'file:///src/c.bin' },
-    ]);
+    await expect(writeZip(out, [{ name: '计划/02/重新导出.bin', uri: 'file:///src/c.bin' }])).rejects.toThrow('已存在');
     const unzipped = unzipSync(new Uint8Array(readFileSync(toPath('file:///out/repeat.zip'))));
-    expect(Object.keys(unzipped)).toContain('计划/02/重新导出.bin');
-    expect(Object.keys(unzipped)).not.toContain('计划/01/c.bin');
+    expect(Object.keys(unzipped)).not.toContain('计划/02/重新导出.bin');
+    expect(Object.keys(unzipped)).toContain('计划/01/c.bin');
   });
 });

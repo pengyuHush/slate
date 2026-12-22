@@ -3,7 +3,7 @@
     "name": "成片",
     "slug": "slate",
     "scheme": "slate",
-    "version": "0.2.3",
+    "version": "0.2.8",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0C0C0E",
@@ -11,6 +11,15 @@
     "plugins": [
       "expo-router",
       "expo-video",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 144,
+          "resizeMode": "contain",
+          "backgroundColor": "#17171B"
+        }
+      ],
       [
         "expo-image-picker",
         {
@@ -30,7 +39,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.slate.app",
-      "buildNumber": "6",
+      "buildNumber": "11",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "用于录制带声音的视频，以及长按输入框时在本机识别普通话。",
         "NSPhotoLibraryAddUsageDescription": "将新拍摄的视频原片同时保存到系统相册，方便在其他应用中使用。",
@@ -40,11 +49,10 @@
     },
     "android": {
       "package": "com.slate.app",
-      "versionCode": 6,
+      "versionCode": 11,
       "adaptiveIcon": {
-        "backgroundColor": "#0C0C0E",
+        "backgroundColor": "#827064",
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false

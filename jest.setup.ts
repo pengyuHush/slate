@@ -10,11 +10,13 @@ jest.mock('expo-router', () => {
   const replace = jest.fn();
   const back = jest.fn();
   const dismissTo = jest.fn();
+  const navigation = { navigate: jest.fn(), setOptions: jest.fn() };
   const params = { value: {} as Record<string, string> };
   const ReactActual = jest.requireActual<typeof import('react')>('react');
   return {
     __esModule: true,
-    useRouter: () => ({ push, replace, back, dismissTo }),
+    usePreventRemove: jest.fn(),
+    useRouter: () => ({ push, replace, back, dismissTo, canGoBack: () => true }),
     useFocusEffect: (effect: () => void | (() => void)) => {
       ReactActual.useEffect(effect, [effect]);
     },
@@ -22,7 +24,7 @@ jest.mock('expo-router', () => {
     __setParams: (next: Record<string, string>) => {
       params.value = next;
     },
-    useNavigation: () => ({ navigate: jest.fn() }),
+    useNavigation: () => navigation,
     Stack: ({ children }: { children?: React.ReactNode }) => children ?? null,
     Tabs: ({ children }: { children?: React.ReactNode }) => children ?? null,
     router: { push, replace, back, dismissTo },
@@ -69,6 +71,7 @@ jest.mock('expo-file-system', () => {
     uri: string;
     exists = false;
     size = 0;
+    info() { return { exists: this.exists, size: this.size }; }
     constructor(...parts: unknown[]) {
       this.uri = joined(parts);
     }
@@ -80,6 +83,7 @@ jest.mock('expo-file-system', () => {
     }
     async copy() {}
     async move() {}
+    moveSync() {}
     copySync() {}
     readableStream() {
       return new ReadableStream();

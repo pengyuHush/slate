@@ -4,11 +4,11 @@ import { unzipSync } from 'fflate';
 
 /**
  * writeZip 的行为测试：用内存文件系统驱动真实的 fflate 流式打包，
- * 再把产物解回来校验——覆盖分块读取、最终的 0 字节收尾、空目录条目、缺失源文件降级。
+ * 再把产物解回来校验——覆盖分块读取、最终的 0 字节收尾、空目录条目、缺失源文件失败。
  * 真实设备上的大文件内存占用与速度仍属真机 Self Test 范围。
  */
 
-const memory = vi.hoisted(() => ({ files: new Map<string, Uint8Array>(), failStream: false }));
+const memory = vi.hoisted(() => ({ files: new Map<string, Uint8Array>(), failStream: false, failClose: false, truncate: false }));
 
 const concat = (chunks: Uint8Array[]): Uint8Array => {
   const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
@@ -62,7 +62,7 @@ vi.mock('expo-file-system', () => {
             controller.close();
             return;
           }
-          controller.enqueue(bytes.slice(offset, offset + chunkSize));
+          controller.enqueue(bytes.slice(offset, offset + chunkSize - Number(memory.truncate)));
           offset += chunkSize;
         },
       });
@@ -76,6 +76,7 @@ vi.mock('expo-file-system', () => {
           parts.push(chunk.slice());
         },
         close() {
+          if (memory.failClose) throw new Error('close failed');
           files.set(uri, concat(parts));
         },
       });
@@ -149,7 +150,24 @@ describe('writeZip', () => {
     expect(progress.at(-1)).toBe(1);
   });
 
-  it('源文件缺失时写成 0 字节条目，不整包失败', async () => {
+  it.each([true, false])('内联字节与视频共存并核对长度，内存模式 %s', async fallback => {
+    memory.failStream = fallback;
+    try {
+      const data = new TextEncoder().encode('清单');
+      const csv = { name: '清单.csv', data, size: data.length };
+      const video = { name: 'a.mp4', uri: 'file:///docs/a.mp4' };
+      seed(video.uri, new Uint8Array([1]));
+      const out = new File('out.zip');
+      await expect(writeZip(out, [csv])).rejects.toThrow('空包');
+      await expect(writeZip(out, [video, { ...csv, size: 1 }])).rejects.toThrow('内联');
+      await writeZip(out, [video, csv]);
+      expect(unzipSync(readBack(out.uri))[csv.name]).toEqual(data);
+    } finally {
+      memory.failStream = false;
+    }
+  });
+
+  it('源文件缺失时失败', async () => {
     seed('file:///docs/ok.mp4', new Uint8Array([1, 2, 3]));
     const entries: ZipEntry[] = [
       { name: '计划/' },
@@ -157,23 +175,39 @@ describe('writeZip', () => {
       { name: '计划/02_缺文件/01.mp4', uri: 'file:///docs/missing.mp4' },
     ];
     const out = new File('file:///docs/out2.zip');
-    await writeZip(out, entries);
-
-    const unzipped = unzipSync(readBack('file:///docs/out2.zip'));
-    expect(unzipped['计划/01_有素材/01.mp4']?.length).toBe(3);
-    expect(unzipped['计划/02_缺文件/01.mp4']?.length ?? 0).toBe(0);
+    await expect(writeZip(out, entries)).rejects.toThrow('缺失');
+    expect(out.exists).toBe(false);
   });
 
-  it('目标文件已存在时会被重新生成而不是追加', async () => {
-    seed('file:///docs/a.mp4', new Uint8Array([9, 9, 9]));
-    seed('file:///docs/out3.zip', new Uint8Array([1, 2, 3, 4, 5]));
+  it('拒绝覆盖已有包', async () => {
+    seed('file:///docs/out3.zip', new Uint8Array([1, 2]));
     const out = new File('file:///docs/out3.zip');
-    await writeZip(out, [
-      { name: '计划/' },
-      { name: '计划/01/01.mp4', uri: 'file:///docs/a.mp4' },
-    ]);
-    const unzipped = unzipSync(readBack('file:///docs/out3.zip'));
-    expect(Array.from(unzipped['计划/01/01.mp4'] ?? [])).toEqual([9, 9, 9]);
+    await expect(writeZip(out, [])).rejects.toThrow('已存在');
+    expect([...readBack(out.uri)]).toEqual([1, 2]);
+  });
+
+  it.each(['failClose', 'truncate'] as const)('流式 %s 不能回退为内存成功', async key => {
+    const uri = 'file:///docs/vid.mp4';
+    seed(uri, new Uint8Array(10));
+    memory[key] = true;
+    try {
+      await expect(writeZip(new File('out.zip'), [{ name: 'v.mov', uri }])).rejects.toThrow();
+    } finally {
+      memory[key] = false;
+    }
+  });
+
+  it.each([true, false])('拒绝空源与长度变化，内存模式 %s', async fallback => {
+    memory.failStream = fallback;
+    const uri = 'file:///docs/vid.mp4';
+    try {
+      for (const size of [0, 5]) {
+        seed(uri, new Uint8Array(size));
+        await expect(writeZip(new File('out.zip'), [{ name: 'v.mov', uri, size: 8 }])).rejects.toThrow('大小变化');
+      }
+    } finally {
+      memory.failStream = false;
+    }
   });
 
   it('writableStream 不可用时退化为整包写入，产物仍然可解压', async () => {

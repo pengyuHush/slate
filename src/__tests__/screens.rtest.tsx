@@ -6,6 +6,8 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
+import { File } from 'expo-file-system';
+import { extraTake } from '../domain/__tests__/fixtures/extra';
 import { emptyDb, type Db } from '../domain/types';
 import { useStore } from '../store';
 
@@ -19,6 +21,7 @@ import LibraryScreen from '../../app/(tabs)/library';
 import MaterialsScreen from '../../app/(tabs)/materials';
 import MeScreen from '../../app/(tabs)/me';
 import { pickVideoFromLibrary } from '../lib/video';
+import * as imports from '../lib/captureImport';
 import * as captureApi from '../lib/capture';
 import * as shotAnalysis from '../lib/shotAnalysis';
 import { Alert, Platform } from 'react-native';
@@ -36,7 +39,7 @@ const routerMock = jest.requireMock('expo-router') as RouterMock;
 
 function seed(): Db {
   const db = emptyDb(0);
-  db.plans.push({ id: 'p1', title: '厨房快手菜 · 第 3 期', episode: '第 3 期', createdAt: 0, updatedAt: 0 });
+  db.plans.push({ id: 'p1', title: '厨房快手菜 · 第 3 期', episode: '第 3 期', createdAt: 0, updatedAt: 0, editOrder:['s1'],shootOrder:null,round:null });
   db.references.push({
     id: 'r1',
     planId: 'p1',
@@ -60,9 +63,7 @@ function seed(): Db {
   db.shots.push({
     id: 's1',
     planId: 'p1',
-    index: 1,
-    name: '开场 · 切菜特写',
-    tagId: 'tag-builtin-1',
+    name: '开场 · 切菜特写',tagIds:['tag-builtin-1'],cancelled:false,retakeRequested:false,confirmedIds:['m1'],lastTakeNo:1,
     referenceId: 'r1',
     startMs: 12000,
     endMs: 20000,
@@ -75,7 +76,7 @@ function seed(): Db {
     thumbUri: null,
     durationMs: 8000,
     sizeBytes: 1024,
-    favorite: true,
+    takeNo:1,requestId:'req',reviewed:false,rating:'backup',availability:'present',
     createdAt: 0,
   });
   return db;
@@ -98,6 +99,15 @@ describe('首页', () => {
     expect(view.getAllByText('新建拍摄计划').length).toBeGreaterThan(0);
   });
 
+  it('只有加拍的计划显示条数，但不生成继续拍摄目标',async()=>{
+    const db = emptyDb(0);
+    db.plans.push({ ...seed().plans[0]!, editOrder:[], extras:[extraTake(1,'p1')], lastExtraNo:1 });
+    setDb(db);
+    const view = await render(<HomeScreen />);
+    expect(view.getByText('临时加拍 · 1 条')).toBeTruthy();
+    expect(view.queryByLabelText(/继续拍摄/)).toBeNull();
+  });
+
   it('有计划时渲染计划名与进度文案', async () => {
     setDb(seed());
     const view = await render(<HomeScreen />);
@@ -108,12 +118,11 @@ describe('首页', () => {
   it('进行中的计划把参考封面铺到顶部卡片', async () => {
     const db = seed();
     db.references[0].thumbUri = 'file:///docs/cover.jpg';
+    db.plans[0].editOrder.push('s2');
     db.shots.push({
       id: 's2',
       planId: 'p1',
-      index: 2,
-      name: '未拍镜头',
-      tagId: null,
+      name: '未拍镜头',tagIds:[],cancelled:false,retakeRequested:false,confirmedIds:[],lastTakeNo:0,
       referenceId: 'r1',
       startMs: 20000,
       endMs: 28000,
@@ -128,12 +137,11 @@ describe('首页', () => {
 
   it('没有封面时顶部卡片不渲染图片', async () => {
     const db = seed();
+    db.plans[0].editOrder.push('s2');
     db.shots.push({
       id: 's2',
       planId: 'p1',
-      index: 2,
-      name: '未拍镜头',
-      tagId: null,
+      name: '未拍镜头',tagIds:[],cancelled:false,retakeRequested:false,confirmedIds:[],lastTakeNo:0,
       referenceId: 'r1',
       startMs: 20000,
       endMs: 28000,
@@ -151,11 +159,12 @@ describe('拍摄计划详情', () => {
     setDb(seed());
     routerMock.__setParams({ planId: 'p1' });
     const view = await render(<PlanDetailScreen />);
+    if(view.queryByLabelText('展开参考视频')) await fireEvent.press(view.getByLabelText('展开参考视频'));
     expect(view.getByText('厨房快手菜 · 第 3 期')).toBeTruthy();
     expect(view.getByText('抖音原视频')).toBeTruthy();
     expect(view.getByText('参考镜头清单')).toBeTruthy();
     expect(view.getByText('开场 · 切菜特写')).toBeTruthy();
-    expect(view.getByText('开始拍摄')).toBeTruthy();
+    expect(view.getByText('查看收工检查')).toBeTruthy();
     expect(view.getByLabelText('修改视频名称 抖音原视频')).toBeTruthy();
   });
 
@@ -170,6 +179,7 @@ describe('拍摄计划详情', () => {
       fileName: '8062.mp4',
     });
     const view = await render(<PlanDetailScreen />);
+    if(view.queryByLabelText('展开参考视频')) await fireEvent.press(view.getByLabelText('展开参考视频'));
     await fireEvent.press(view.getByText('导入视频'));
     expect(await view.findByText('命名参考视频')).toBeTruthy();
     expect(view.getByDisplayValue('8062')).toBeTruthy();
@@ -181,6 +191,7 @@ describe('拍摄计划详情', () => {
     setDb(seed());
     routerMock.__setParams({ planId: 'p1' });
     const view = await render(<PlanDetailScreen />);
+    if(view.queryByLabelText('展开参考视频')) await fireEvent.press(view.getByLabelText('展开参考视频'));
     await fireEvent.press(view.getByLabelText('修改视频名称 抖音原视频'));
     const input = await view.findByDisplayValue('抖音原视频');
     await fireEvent.changeText(input, '厨房原片');
@@ -193,6 +204,8 @@ describe('拍摄计划详情', () => {
     setDb(seed());
     routerMock.__setParams({ planId: 'p1' });
     const view = await render(<PlanDetailScreen />);
+    if(view.queryByLabelText('展开参考视频')) await fireEvent.press(view.getByLabelText('展开参考视频'));
+    await fireEvent.press(view.getByLabelText('镜头操作 开场 · 切菜特写'));
     await fireEvent.press(view.getByLabelText('修改镜头名称 开场 · 切菜特写'));
     await fireEvent.changeText(view.getByPlaceholderText('参考镜头名称'), '切菜近景');
     await fireEvent.press(view.getByLabelText('保存'));
@@ -205,6 +218,7 @@ describe('拍摄计划详情', () => {
   it('计划不存在时渲染兜底，不崩', async () => {
     routerMock.__setParams({ planId: 'nope' });
     const view = await render(<PlanDetailScreen />);
+    if(view.queryByLabelText('展开参考视频')) await fireEvent.press(view.getByLabelText('展开参考视频'));
     expect(view.getByText('计划不存在')).toBeTruthy();
   });
 });
@@ -395,7 +409,7 @@ describe('参考视频拆解', () => {  it('渲染镜头数与已拆镜头行', 
     await fireEvent.press(view.getByText('保存镜头'));
 
     await waitFor(() => expect(useStore.getState().db.shots).toHaveLength(2));
-    const added = useStore.getState().db.shots.find((shot) => shot.index === 2);
+    const added = useStore.getState().db.shots.find((shot) => shot.id !== 's1');
     expect(added?.name).toBe('镜头 02');
     expect(added?.clipId).toBeTruthy();
     expect(useStore.getState().db.clips).toHaveLength(2);
@@ -441,7 +455,7 @@ describe('选择参考镜头', () => {
 });
 
 describe('拍摄执行', () => {
-  it.each(['新增原片', '取消'])('iOS 拍摄返回仅在本镜头新增素材时展开：%s', async (mode) => {
+  it.each(['新增原片', '取消'])('iOS 拍摄返回仅在本镜头新增素材时回放：%s', async (mode) => {
     const os = Platform.OS;
     const focus = jest.spyOn(routerMock, 'useFocusEffect');
     try {
@@ -453,53 +467,40 @@ describe('拍摄执行', () => {
       await fireEvent.press(view.getByText('去拍摄'));
       await act(async () => {
         if (mode === '新增原片') {
-          const fresh = { ...db.materials[0], id: 'new', shotId: 's1', createdAt: Date.now() };
+          jest.spyOn(imports,'consumeRecording').mockReturnValue('new');
+          const fresh = { ...db.materials[0], takeNo:2,id: 'new', shotId: 's1', createdAt: Date.now() };
           setDb({ ...db, materials: [fresh, ...db.materials] });
         }
         for (const [onFocus] of focus.mock.calls) onFocus();
       });
-      if (mode === '新增原片') expect(view.getByText(/素材 01/)).toBeTruthy();
-      else expect(view.queryByText(/素材 01/)).toBeNull();
+      if (mode==='新增原片') expect(view.getByText('再保一条')).toBeTruthy();
+      else expect(view.queryByText('再保一条')).toBeNull();
     } finally {
       focus.mockRestore();
+      jest.restoreAllMocks();
       Platform.OS = os;
     }
   });
 
-  it.each(['成功', '失败', '取消'])('Android 相册保存%s时处理当前镜头素材', async (mode) => {
-    const os = Platform.OS;
-    const original = useStore.getState().addMaterials;
-    const db = seed();
-    const video = { uri: 'file:///cache/capture/test.mp4', fileName: 'test.mp4', fileSize: 123,
-      durationMs: 1000, width: 720, height: 1280, codec: 'h264' as const };
+  it.each(['成功','取消'])('Android 录制%s后只回放成功入库的原片', async mode=>{
+    const os=Platform.OS;
     try {
-      Platform.OS = 'android';
-      setDb(db);
-      const add = jest.fn<typeof original>().mockResolvedValue({ added: [db.materials[0]], failed: 0 });
-      useStore.setState({ addMaterials: add });
-      routerMock.__setParams({ planId: 'p1', shotId: 's1' });
-      jest.spyOn(captureApi, 'recordWithSystemCamera').mockResolvedValue(mode === '取消' ? null : video);
-      const save = jest.spyOn(captureApi, 'saveRecordingToGallery').mockResolvedValue(undefined);
-      if (mode === '失败') save.mockRejectedValueOnce(new Error('disk full'));
-      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-      const view = await render(<ShootScreen />);
+      Platform.OS='android';
+      setDb(seed());
+      routerMock.__setParams({planId:'p1',shotId:'s1'});
+      const video={uri:'file:///cache/capture/test.mp4',fileName:'test.mp4',fileSize:123,durationMs:1000,width:720,height:1280,codec:'h264' as const};
+      jest.spyOn(captureApi,'recordWithSystemCamera').mockResolvedValue(mode==='取消'?null:video);
+      const add=jest.spyOn(imports,'importVideo').mockResolvedValue('m1');
+      const view=await render(<ShootScreen/>);
       await fireEvent.press(view.getByText('去拍摄'));
-      if (mode === '取消') {
+      if(mode==='取消'){
         expect(add).not.toHaveBeenCalled();
-        expect(save).not.toHaveBeenCalled();
-        expect(view.queryByText(/素材 01/)).toBeNull();
-      } else {
-        expect(add).toHaveBeenCalledWith('s1', [{ ...video, sizeBytes: 123 }]);
-        expect(save).toHaveBeenCalledWith(video.uri);
-        expect(view.getByText(/素材 01/)).toBeTruthy();
+        expect(view.queryByText('再保一条')).toBeNull();
+      }else{
+        expect(add).toHaveBeenCalledWith(expect.objectContaining({shotId:'s1',planId:'p1',source:'camera',video}));
+        expect(view.getByText('再保一条')).toBeTruthy();
       }
-      if (mode === '失败') expect(alert).toHaveBeenCalledWith('未能保存到手机相册', expect.any(String));
-      else expect(alert).not.toHaveBeenCalled();
-    } finally {
-      Platform.OS = os;
-      await act(async () => useStore.setState({ addMaterials: original }));
-      jest.restoreAllMocks();
-    }
+    }finally{Platform.OS=os;jest.restoreAllMocks();}
   });
   it('全屏浮层默认可见，素材列表先收起', async () => {
     setDb(seed());
@@ -510,14 +511,14 @@ describe('拍摄执行', () => {
     expect(view.getByText('从相册中选取')).toBeTruthy();
     expect(view.queryByText('打开相机')).toBeNull();
     expect(view.queryByText('拍摄 · 打开原相机')).toBeNull();
-    expect(view.getByText('下一个')).toBeTruthy();
+    expect(view.getByText('跳过')).toBeTruthy();
     expect(view.getByText('清屏')).toBeTruthy();
     expect(view.getByLabelText('播放倍速')).toBeTruthy();
     expect(view.getByText('1x')).toBeTruthy();
-    expect(view.queryByText(/素材 01/)).toBeNull();
+    expect(view.queryByText(/第 01 条/)).toBeNull();
 
     await fireEvent.press(view.getByLabelText('上滑看素材'));
-    expect(view.getByText(/素材 01/)).toBeTruthy();
+    expect(view.getByText(/第 01 条/)).toBeTruthy();
   });
 
   it('清屏只留退出和拍摄，倍速只改参考镜头的显示', async () => {
@@ -542,7 +543,7 @@ describe('拍摄执行', () => {
     expect(view.queryByLabelText('播放倍速')).toBeNull();
 
     await fireEvent.press(view.getByLabelText('退出清屏'));
-    expect(view.getByText('下一个')).toBeTruthy();
+    expect(view.getByText('跳过')).toBeTruthy();
     expect(view.getByText('0.5x')).toBeTruthy();
   });
 
@@ -557,9 +558,14 @@ describe('素材归档', () => {
   it('渲染完成度、统计与文件夹树', async () => {
     setDb(seed());
     routerMock.__setParams({ planId: 'p1' });
+    const info = jest.spyOn(File.prototype,'info').mockReturnValue({exists:true,size:1024,uri:'file:///docs/m1.mp4'});
     const view = await render(<ArchiveScreen />);
-    expect(view.getByText('1 / 1 个镜头已拍完')).toBeTruthy();
-    expect(view.getByText('本地文件夹')).toBeTruthy();
+    try {
+      expect(await view.findByText('本地文件夹')).toBeTruthy();
+      expect(view.getByText('1 / 1 个镜头已通过')).toBeTruthy();
+    } finally {
+      info.mockRestore();
+    }
     expect(view.getByText('01_开场 · 切菜特写')).toBeTruthy();
     expect(view.getByText('导出到电脑（zip）')).toBeTruthy();
   });
@@ -606,8 +612,8 @@ describe('底部三个 Tab', () => {
     setDb(seed());
     const view = await render(<MaterialsScreen />);
     expect(view.getByText('素材')).toBeTruthy();
-    expect(view.getAllByText(/素材 01/).length).toBeGreaterThan(0);
-    await fireEvent.press(view.getByText('素材 01'));
+    expect(view.getAllByText(/第 01 条/).length).toBeGreaterThan(0);
+    await fireEvent.press(view.getByText('第 01 条'));
     await fireEvent.press(view.getByLabelText('暂停预览'));
     await fireEvent.press(view.getByLabelText('继续预览'));
     await fireEvent.press(view.getByLabelText('关闭预览'));

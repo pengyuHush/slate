@@ -1,75 +1,60 @@
-import { Directory, File } from 'expo-file-system';
+import { Directory } from 'expo-file-system';
 import { emptyDb, type Db } from '../domain/types';
-import { dbFile, dbPrevFile, ensureRoot, readJson, ROOT, writeJsonAtomic } from './fs';
+import { invalidReviews, validateDb } from '../domain/validateDb';
+import { newId } from '../domain/ids';
+import { parseLocal, stringifyLocal } from './slatePaths';
+import { validShotPk } from '../domain/pkValidation';
+import { dbFile, dbPrevFile, dbTmpFile, PLANS_DIR, ensureRoot, ROOT, writeJsonAtomic } from './fs';
 
-export interface LoadResult {
-  db: Db;
-  /** 读到了损坏的 db.json 时的备份路径 */
-  corruptedBackup?: string;
-}
+export interface LoadResult { db: Db }
 
-function isDbLike(value: unknown): value is Db {
-  if (!value || typeof value !== 'object') return false;
-  const candidate = value as Partial<Db>;
-  return (
-    candidate.schemaVersion === 1 &&
-    Array.isArray(candidate.plans) &&
-    Array.isArray(candidate.references) &&
-    Array.isArray(candidate.clips) &&
-    Array.isArray(candidate.shots) &&
-    Array.isArray(candidate.materials) &&
-    Array.isArray(candidate.tags)
-  );
-}
-
-function backupCorrupted(): string | undefined {
-  const file = dbFile();
-  if (!file.exists) return undefined;
-  try {
-    const target = new File(ROOT, `db.corrupt-${Date.now()}.json`);
-    file.copySync(target, { overwrite: true });
-    return target.uri;
-  } catch {
-    return undefined;
-  }
-}
-
-export async function loadDb(): Promise<LoadResult> {
+export async function loadDb(rebuildReviews = false): Promise<LoadResult> {
   ensureRoot();
-  const parsed = await readJson<unknown>(dbFile());
-  if (parsed === null) return { db: emptyDb(Date.now()) };
-  if (!isDbLike(parsed)) {
-    const corruptedBackup = backupCorrupted();
-    return { db: emptyDb(Date.now()), corruptedBackup };
+  const file = dbFile();
+  if (!file.exists && (dbPrevFile().exists || dbTmpFile().exists)) {
+    // 优先恢复上一次已提交的版本。第一次建库中断时才会只有临时文件。
+    const source = dbPrevFile().exists ? dbPrevFile() : dbTmpFile();
+    const candidate = parseLocal(await source.text(), ROOT.uri);
+    if (!validateDb(candidate, true)) throw Error('数据库恢复记录校验失败，已停止写入。');
+    source.moveSync(file, { overwrite: false });
   }
-  const db = parsed;
-  // 兜底：老数据缺字段时补齐，不静默丢整库
-  return {
-    db: {
-      ...emptyDb(Date.now()),
-      ...db,
-      lastShootShotId: db.lastShootShotId ?? null,
-      tags: db.tags.length ? db.tags : emptyDb(Date.now()).tags,
-    },
-  };
+  if (!file.exists) {
+    const pending = new Directory(ROOT, 'imports');
+    if (dbPrevFile().exists || dbTmpFile().exists || PLANS_DIR.list().length ||
+        (pending.exists && pending.list().length) || ROOT.list().some(f => f.name === 'db.json')) {
+      throw Error('数据库缺失，仍有本地数据。已停止写入。');
+    }
+    const db = emptyDb(Date.now());
+    await writeJsonAtomic(db);
+    return { db };
+  }
+  const parsed = parseLocal(await file.text(), ROOT.uri);
+  if ((parsed as {schemaVersion?:unknown} | null)?.schemaVersion !== 2)
+    throw Error('数据版本不兼容。本版需全新安装，请先保留原有素材。');
+  if (!validateDb(parsed, true)) throw Error('本地数据校验失败，已停止写入。');
+  for (const shot of parsed.shots) {
+    if (!validShotPk(shot)) {
+      shot.pk = { id:newId('pk'), seq:0, planId:shot.planId, shotId:shot.id, blocked:'damaged' };
+    }
+  }
+  const damaged = invalidReviews(parsed);
+  if (damaged.length) {
+    if (!rebuildReviews) throw Error('初筛进度损坏。可重建受影响计划的初筛进度，保留原片、评级和拍摄位置。');
+    for (const plan of damaged) delete plan.reviews;
+    parsed.revision++;
+    await saveDb(parsed);
+  }
+  return { db: parsed };
 }
 
-let chain: Promise<void> = Promise.resolve();
-
-/** 串行化写入，避免并发覆盖；失败只抛给调用方，不阻塞后续写 */
-export function saveDb(db: Db): Promise<void> {
-  const task = chain.then(() => writeJsonAtomic(db));
-  chain = task.catch(() => undefined);
-  return task;
+// All callers run in the store's serial queue. A native rename can finish before its promise rejects.
+export async function saveDb(db: Db) {
+  try {
+    await writeJsonAtomic(db);
+  } catch (error) {
+    const current = await dbFile().text().catch(() => '');
+    if (current !== stringifyLocal(db, ROOT.uri)) throw error;
+  }
 }
 
-export async function restorePrev(): Promise<Db | null> {
-  const prev = await readJson<unknown>(dbPrevFile());
-  if (!isDbLike(prev)) return null;
-  await writeJsonAtomic(prev);
-  return prev;
-}
-
-export function storageRootUri(): string {
-  return (ROOT as unknown as Directory).uri;
-}
+export function storageRootUri(): string { return ROOT.uri; }

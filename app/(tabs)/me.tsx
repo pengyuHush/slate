@@ -1,5 +1,6 @@
+import appConfig from '../../app.json';
 import { useRouter } from 'expo-router';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatBytes, formatDuration } from '../../src/domain/format';
@@ -11,13 +12,15 @@ export default function MeScreen() {
   const insets = useSafeAreaInsets();
   const db = useStore((state) => state.db);
 
+  const [choosing, setChoosing] = useState(false);
   const summary = useMemo(() => {
-    const bytes = db.materials.reduce((sum, m) => sum + m.sizeBytes, 0);
-    const duration = db.materials.reduce((sum, m) => sum + m.durationMs, 0);
+    const all = [...db.materials, ...db.plans.flatMap(p => p.extras ?? [])];
+    const bytes = all.reduce((sum, m) => sum + m.sizeBytes, 0);
+    const duration = all.reduce((sum, m) => sum + m.durationMs, 0);
     return {
       plans: db.plans.length,
       shots: db.shots.length,
-      materials: db.materials.length,
+      materials: all.length,
       tags: db.tags.length,
       bytes,
       duration,
@@ -46,6 +49,10 @@ export default function MeScreen() {
           label="导出与归档"
           value="按计划导出"
           onPress={() => {
+            if (db.plans.length > 1) {
+              setChoosing(!choosing);
+              return;
+            }
             const plan = db.plans[0];
             if (!plan) {
               Alert.alert('还没有拍摄计划', '先建一个计划并拍点素材，再来导出。');
@@ -54,6 +61,17 @@ export default function MeScreen() {
             router.push(`/plan/${plan.id}/archive`);
           }}
         />
+        {choosing && db.plans.length > 1 && (
+          <>
+            <Text style={styles.cardTitle}>选择要归档的计划</Text>
+            {db.plans.map(plan => (
+              <Row key={plan.id} label={plan.title} value={`${plan.editOrder.length} 个镜头`} onPress={() => {
+                setChoosing(false);
+                router.push(`/plan/${plan.id}/archive`);
+              }} />
+            ))}
+          </>
+        )}
       </View>
 
       <View style={styles.card}>
@@ -61,7 +79,7 @@ export default function MeScreen() {
         <Text style={styles.aboutText}>
           用热点视频当参考，把长视频拆成一个个参考镜头，再按镜头逐个拍。所有数据只存在这台手机上，没有账号、没有云同步。
         </Text>
-        <Text style={styles.aboutText}>版本 0.1.0 · 参考镜头按时间区间保存，不重新编码视频。</Text>
+        <Text style={styles.aboutText}>版本 {appConfig.expo.version} · 参考镜头按时间区间保存，不重新编码视频。</Text>
         <Text style={styles.aboutText}>离线中文输入 · Powered by VoxNexus</Text>
         <Text style={styles.aboutText}>商用前需向 VoxNexus 注册。</Text>
         <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(

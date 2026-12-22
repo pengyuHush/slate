@@ -1,3 +1,4 @@
+import { pruneReviews } from './review';
 import type { Db } from './types';
 
 /**
@@ -26,7 +27,7 @@ export function removePlan(db: Db, planId: string): PlanCascadeResult {
       clips: db.clips.filter((c) => !refIds.has(c.referenceId)),
       shots: db.shots.filter((s) => !shotIds.has(s.id)),
       materials: db.materials.filter((m) => !shotIds.has(m.shotId)),
-      lastShootShotId: db.lastShootShotId && shotIds.has(db.lastShootShotId) ? null : db.lastShootShotId,
+      lastRoundPlanId: db.lastRoundPlanId === planId ? null : db.lastRoundPlanId,
     },
     removedReferenceIds,
     removedShotIds,
@@ -42,6 +43,7 @@ export interface ReferenceCascadeResult {
 export function removeReference(db: Db, referenceId: string): ReferenceCascadeResult {
   const removedShotIds = db.shots.filter((s) => s.referenceId === referenceId).map((s) => s.id);
   const shotIds = new Set(removedShotIds);
+  const deleted = new Set(db.materials.filter(m => shotIds.has(m.shotId)).map(m => m.id));
   return {
     db: {
       ...db,
@@ -49,7 +51,18 @@ export function removeReference(db: Db, referenceId: string): ReferenceCascadeRe
       clips: db.clips.filter((c) => c.referenceId !== referenceId),
       shots: db.shots.filter((s) => !shotIds.has(s.id)),
       materials: db.materials.filter((m) => !shotIds.has(m.shotId)),
-      lastShootShotId: db.lastShootShotId && shotIds.has(db.lastShootShotId) ? null : db.lastShootShotId,
+      plans: db.plans.map(p => {
+        if (!p.editOrder.some(id => shotIds.has(id))) return p;
+        const updated = {
+          ...p, reviews: p.reviews && JSON.parse(JSON.stringify(p.reviews)),
+          editOrder: p.editOrder.filter(id => !shotIds.has(id)),
+          shootOrder: p.shootOrder?.filter(id => !shotIds.has(id)) ?? null, round: null,
+        };
+        pruneReviews(updated, deleted, shotIds);
+        return updated;
+      }),
+      lastRoundPlanId: db.plans.find(p => p.id === db.lastRoundPlanId)?.editOrder.some(id => shotIds.has(id))
+        ? null : db.lastRoundPlanId,
     },
     removedShotIds,
   };

@@ -43,6 +43,7 @@ public final class CaptureKitModule: Module {
         "onRecordingStarted",
         "onRecordingTick",
         "onRecordingFinished",
+        "onRecordingFailed",
         "onError",
         "onTilt"
       )
@@ -51,12 +52,16 @@ public final class CaptureKitModule: Module {
         view.setPosition(position ?? "back")
       }
 
-      AsyncFunction("startRecording") { (view: CapturePreviewView, formatId: String?) in
-        try view.startRecording(formatId: formatId)
+      AsyncFunction("startRecording") { (view: CapturePreviewView, recordingId: String, formatId: String?) in
+        try view.startRecording(recordingId: recordingId, formatId: formatId)
       }
 
-      AsyncFunction("stopRecording") { (view: CapturePreviewView) in
-        view.stopRecording()
+      AsyncFunction("stopRecording") { (view: CapturePreviewView, recordingId: String) in
+        view.stopRecording(recordingId: recordingId)
+      }
+
+      AsyncFunction("isRecording") { (view: CapturePreviewView, recordingId: String) -> Bool in
+        return view.isRecording(recordingId: recordingId)
       }
 
       AsyncFunction("setFormat") { (view: CapturePreviewView, formatId: String) in

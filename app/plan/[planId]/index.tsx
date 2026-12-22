@@ -1,21 +1,22 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EmptyState, SectionHeader } from '../../../src/components/SectionHeader';
 import { PrimaryButton } from '../../../src/components/PrimaryButton';
 import { ReferenceNameSheet } from '../../../src/components/ReferenceNameSheet';
 import { ScreenShell } from '../../../src/components/ScreenShell';
-import { TagChip } from '../../../src/components/TagChip';
+import { ShotList } from '../../../src/components/ShotList';
 import { formatDuration } from '../../../src/domain/format';
-import { clipAlreadyInPlan, nextShootingShot, planShots, planStats, shotCoverUri, shotMaterialCount } from '../../../src/domain/shot';
+import { clipAlreadyInPlan, planShots, planStats } from '../../../src/domain/shot';
 import { pickVideoFromLibrary, referenceTitleFromFileName, type PickedVideo } from '../../../src/lib/video';
 import { handlePermissionError } from '../../../src/lib/permission-alert';
+import { beginExtraCapture } from '../../../src/lib/extraCapture';
 import { useStore } from '../../../src/store';
 import { colors, fontSize, radius, space } from '../../../src/theme/design';
 
 export default function PlanDetailScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ planId: string }>();
+  const params = useLocalSearchParams<{ planId: string; resume?: string; resumeRoundId?: string }>();
   const planId = params.planId;
   const db = useStore((state) => state.db);
   const importReference = useStore((state) => state.importReference);
@@ -33,8 +34,11 @@ export default function PlanDetailScreen() {
   const stats = useMemo(() => (plan ? planStats(db, plan.id) : null), [db, plan]);
   const shots = useMemo(() => (plan ? planShots(db, plan.id) : []), [db, plan]);
   const references = useMemo(() => db.references.filter((r) => r.planId === planId), [db.references, planId]);
-  const tagById = useMemo(() => new Map(db.tags.map((t) => [t.id, t])), [db.tags]);
-  const nextShot = plan ? nextShootingShot(db, plan.id) : null;
+  const [expanded, setExpanded] = useState(false);
+  const [more, setMore] = useState(false);
+  const [listBlocked, setListBlocked] = useState(false);
+  const openingExtra = useRef(false);
+  useFocusEffect(useCallback(() => { openingExtra.current = false; }, []));
 
   if (!plan || !stats) {
     return (
@@ -44,7 +48,21 @@ export default function PlanDetailScreen() {
     );
   }
 
+  const allowExtra = !listBlocked && !importing && !naming && !more;
+  const onExtra = () => {
+    if (!allowExtra || openingExtra.current) return;
+    openingExtra.current = true;
+    try {
+      router.push(beginExtraCapture(plan.id));
+    } catch {
+      openingExtra.current = false;
+      Alert.alert('无法打开临时加拍，请重试');
+    }
+  };
+
   const onImport = async () => {
+    if (importing) return;
+    setImporting(true);
     try {
       const picked = await pickVideoFromLibrary();
       if (!picked) return;
@@ -56,6 +74,8 @@ export default function PlanDetailScreen() {
     } catch (error) {
       if (handlePermissionError(error)) return;
       Alert.alert('导入失败', error instanceof Error ? error.message : '无法打开相册，请重试');
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -65,76 +85,43 @@ export default function PlanDetailScreen() {
       const shot = shots.find((item) => item.id === naming.shotId);
       if (shot) {
         const clip = db.clips.find((item) => clipAlreadyInPlan([shot], planId, item));
-        if (clip) useStore.getState().updateClip(clip.id, { name });
-        else useStore.getState().updateShot(shot.id, { name });
+        if (clip) await useStore.getState().updateClip(clip.id, { name });
+        else await useStore.getState().updateShot(shot.id, { name });
       }
       setNaming(null);
       return;
     }
     if (naming.mode === 'edit') {
-      updateReference(naming.referenceId, name);
+      await updateReference(naming.referenceId, name);
       setNaming(null);
       return;
     }
-    setImporting(true);
     try {
       await importReference(plan.id, naming.video, name);
       setNaming(null);
     } catch (error) {
       if (handlePermissionError(error)) return;
       Alert.alert('导入失败', error instanceof Error ? error.message : '无法复制这个视频，请重试');
-    } finally {
-      setImporting(false);
     }
   };
 
-  const onMore = () => {
-    Alert.alert(plan.title, '选择操作', [
-      { text: '编辑计划', onPress: () => router.push(`/plan/new?id=${plan.id}`) },
-      { text: '素材归档 / 导出', onPress: () => router.push(`/plan/${plan.id}/archive`) },
-      {
-        text: '删除计划',
-        style: 'destructive',
-        onPress: () => {
-          Alert.alert('删除计划？', '会同时删除这个计划下的参考视频副本、镜头和已拍素材，且不可恢复。', [
-            { text: '取消', style: 'cancel' },
-            {
-              text: '删除',
-              style: 'destructive',
-              onPress: async () => {
-                await deletePlan(plan.id);
-                router.dismissTo('/(tabs)');
-              },
-            },
-          ]);
-        },
-      },
+  const removePlan = () => {
+    setMore(false);
+    Alert.alert('删除计划？', '会删除这个计划的参考视频副本、镜头、已拍素材和待处理原片，且不可恢复。系统相册不受影响。', [
       { text: '取消', style: 'cancel' },
+      { text: '删除', style: 'destructive', onPress: async () => {
+        try {
+          await deletePlan(plan.id);
+          router.dismissTo('/(tabs)');
+        } catch (error) {
+          Alert.alert('删除失败', String(error));
+        }
+      } },
     ]);
   };
 
-  return (
-    <View style={styles.screen}>
-      <ScreenShell
-      title="拍摄计划"
-      back
-      right={
-        <Pressable accessibilityRole="button" accessibilityLabel="更多操作" onPress={onMore} hitSlop={8}>
-          <Text style={styles.moreGlyph}>⋯</Text>
-        </Pressable>
-      }
-      footer={
-        <PrimaryButton
-          label="开始拍摄"
-          onPress={() => {
-            if (nextShot) router.push(`/plan/${plan.id}/shoot/${nextShot.id}`);
-            else if (shots[0]) router.push(`/plan/${plan.id}/shoot/${shots[0].id}`);
-            else Alert.alert('还没有镜头', '先从参考视频里拆出镜头，再开始拍摄');
-          }}
-        />
-      }
-    >
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+  const overview = (
+    <View style={styles.section}>
         <View style={styles.titleBlock}>
           <Text style={styles.eyebrow}>{plan.episode ? `${plan.episode} · 竖版 9:16` : '竖版 9:16'}</Text>
           <Text style={styles.planTitle}>{plan.title}</Text>
@@ -142,13 +129,29 @@ export default function PlanDetailScreen() {
         </View>
 
         <View style={styles.stats}>
-          <Stat value={String(stats.shotCount)} label="镜头" />
+          <Stat value={String(stats.shotCount)} label="拍摄目标" />
           <View style={styles.divider} />
-          <Stat value={String(stats.referenceCount)} label="参考视频" />
+          <Stat value={String(stats.captured)} label="已拍" />
           <View style={styles.divider} />
-          <Stat value={String(stats.shotDone)} label="已拍" />
+          <Stat value={`${stats.shotDone}/${stats.shotCount}`} label="已通过" />
         </View>
 
+
+      {!!plan.extras?.length && (
+        <Pressable accessibilityRole="button" accessibilityLabel={`临时加拍 · ${plan.extras.length} 条`}
+          style={styles.refRow} onPress={() => router.push(`/plan/${plan.id}/extras`)}>
+          <Text style={styles.refTitle}>临时加拍 · {plan.extras.length} 条</Text>
+          <Text style={styles.refMeta}>查看 ›</Text>
+        </Pressable>
+      )}
+      {!!shots.length && (
+        <Pressable accessibilityRole="button" accessibilityLabel={expanded ? '收起参考视频' : '展开参考视频'}
+          onPress={() => setExpanded(!expanded)} style={styles.refRow}>
+          <Text style={styles.refTitle}>参考视频 · {references.length}</Text>
+          <Text style={styles.refMeta}>{expanded ? '收起 ⌃' : '展开 ⌄'}</Text>
+        </Pressable>
+      )}
+      {(expanded || !shots.length) && (
         <View style={styles.section}>
           <SectionHeader
             title="参考视频"
@@ -214,68 +217,48 @@ export default function PlanDetailScreen() {
               })}
             </View>
           )}
-        </View>
-
-        <View style={styles.section}>
-          <SectionHeader title="参考镜头清单" />
-          {shots.length === 0 ? (
-            <EmptyState
-              glyph="✂️"
-              title="还没有镜头"
-              hint="去参考视频里标记起点、截取此刻，再把镜头汇总进计划"
-              actionLabel="去拆解参考视频"
-              onAction={() =>
-                references[0]
-                  ? router.push(`/plan/${plan.id}/reference/${references[0].id}`)
-                  : Alert.alert('先导入参考视频', '导入一条视频后才能拆镜头')
-              }
-            />
-          ) : (
-            <View style={styles.list}>
-              {shots.map((shot) => {
-                const tag = shot.tagId ? tagById.get(shot.tagId) : undefined;
-                const done = shotMaterialCount(db, shot.id) > 0;
-                const coverUri = shotCoverUri(db.clips, shot);
-                return (
-                  <View key={shot.id} style={styles.shotRow}>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => router.push(`/plan/${plan.id}/shoot/${shot.id}`)}
-                      style={styles.shotMain}
-                    >
-                      <Text style={styles.shotNo}>{String(shot.index).padStart(2, '0')}</Text>
-                      <View style={styles.shotThumb} accessible={false}>
-                        {coverUri ? (
-                          <Image source={{ uri: coverUri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessible={false} />
-                        ) : null}
-                      </View>
-                      <View style={{ flex: 1, gap: 5 }}>
-                        <Text style={styles.shotName} numberOfLines={1}>
-                          {shot.name}
-                        </Text>
-                        {tag ? <TagChip name={tag.name} color={tag.color} compact /> : null}
-                      </View>
-                      {done ? (
-                        <Text style={styles.doneIcon}>✓</Text>
-                      ) : (
-                        <View style={styles.shootBtn}>
-                          <Text style={styles.shootBtnText}>拍摄</Text>
-                        </View>
-                      )}
-                    </Pressable>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`修改镜头名称 ${shot.name}`}
-                      style={styles.refEdit} hitSlop={6}
-                      onPress={() => setNaming({ mode: 'shot', shotId: shot.id, defaultName: shot.name })}>
-                      <Text style={styles.refEditText}>改名</Text>
-                    </Pressable>
-                  </View>
-                );
-              })}
-            </View>
+          {references.length > 0 && (
+            <PrimaryButton variant="outline" label="选择镜头" onPress={() => router.push(`/plan/${plan.id}/select-clips`)} />
           )}
         </View>
-      </ScrollView>
+      )}
+    </View>
+  );
+
+  return (
+    <View style={styles.screen}>
+      <ScreenShell title="拍摄计划" back right={
+        <View style={styles.tools}>
+          {allowExtra && <Pressable accessibilityRole="button" accessibilityLabel="加拍" onPress={onExtra} style={styles.extra}>
+            <Text style={styles.extraText}>加拍</Text>
+          </Pressable>}
+          <Pressable accessibilityRole="button" accessibilityLabel="更多操作" onPress={() => setMore(true)} hitSlop={8}>
+            <Text style={styles.moreGlyph}>⋯</Text>
+          </Pressable>
+        </View>
+      }>
+        {shots.length ? (
+          <ShotList key={plan.id} plan={plan} resume={params.resume} resumeRoundId={params.resumeRoundId}
+            header={overview} onBlockedChange={setListBlocked}
+            rename={shot => setNaming({ mode: 'shot', shotId: shot.id, defaultName: shot.name })} />
+        ) : (
+          <ScrollView contentContainerStyle={styles.content}>
+            {overview}
+            {!!references[0] && <EmptyState glyph="✂️" title="还没有镜头" hint="拆解参考视频，或选择已有镜头加入清单"
+              actionLabel="去拆解参考视频" onAction={() => router.push(`/plan/${plan.id}/reference/${references[0]!.id}`)} />}
+          </ScrollView>
+        )}
       </ScreenShell>
+      <Modal visible={more} transparent onRequestClose={() => setMore(false)}>
+        <View style={styles.modal}>
+          <View style={styles.actions}>
+            <PrimaryButton variant="ghost" label="编辑计划" onPress={() => { setMore(false); router.push(`/plan/new?id=${plan.id}`); }} />
+            <PrimaryButton variant="ghost" label="素材归档 / 导出" onPress={() => { setMore(false); router.push(`/plan/${plan.id}/archive`); }} />
+            <PrimaryButton variant="ghost" label="删除计划" onPress={removePlan} />
+            <PrimaryButton variant="outline" label="取消" onPress={() => setMore(false)} />
+          </View>
+        </View>
+      </Modal>
       {naming ? (
         <ReferenceNameSheet
           key={naming.mode === 'import' ? naming.video.uri : naming.mode === 'shot' ? naming.shotId : naming.referenceId}
@@ -289,7 +272,9 @@ export default function PlanDetailScreen() {
             setNaming(null);
           }}
           onSave={(name) => {
-            void onSaveName(name);
+            if (importing) return;
+            setImporting(true);
+            void onSaveName(name).catch(error => Alert.alert('保存失败', String(error))).finally(() => setImporting(false));
           }}
         />
       ) : null}
@@ -309,6 +294,9 @@ function Stat({ value, label }: { value: string; label: string }) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: space.lg, gap: space.xl, paddingBottom: space.xxl },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  extra: { backgroundColor: colors.accentSoft, borderRadius: radius.pill, paddingVertical: space.sm, paddingHorizontal: space.md },
+  extraText: { color: colors.accent, fontSize: fontSize.body, fontWeight: '600' },
   moreGlyph: { color: colors.textSecondary, fontSize: 20 },
   titleBlock: { gap: 6 },
   eyebrow: { fontSize: fontSize.xs, color: colors.textTertiary },
@@ -336,12 +324,6 @@ const styles = StyleSheet.create({
   refMeta: { fontSize: fontSize.xs, color: colors.textSecondary },
   refPlay: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },
   refPlayGlyph: { color: colors.accent, fontSize: 11 },
-  shotMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  shotRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.sm },
-  shotNo: { fontSize: fontSize.body, color: colors.textTertiary, width: 22, fontVariant: ['tabular-nums'] },
-  shotThumb: { width: 52, height: 68, borderRadius: radius.md, backgroundColor: colors.surface2, overflow: 'hidden' },
-  shotName: { fontSize: fontSize.body, fontWeight: '600', color: colors.textPrimary },
-  doneIcon: { color: colors.success, fontSize: 15 },
-  shootBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.accentSoft },
-  shootBtnText: { color: colors.accent, fontSize: fontSize.sm, fontWeight: '600' },
+  modal: { flex: 1, justifyContent: 'center', backgroundColor: colors.scrim, padding: space.xl },
+  actions: { backgroundColor: colors.surface, padding: space.md, borderRadius: radius.panel },
 });

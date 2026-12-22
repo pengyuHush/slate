@@ -55,6 +55,10 @@ export class File {
     return this.uri.split('/').pop() ?? '';
   }
 
+  info() {
+    return { exists: this.exists, size: this.size };
+  }
+
   get extension(): string {
     const name = this.name;
     const dot = name.lastIndexOf('.');
@@ -115,6 +119,19 @@ export class File {
 
   async move(dest: File): Promise<void> {
     await this.copy(dest);
+    this.delete();
+    this.uri = dest.uri;
+  }
+
+  moveSync(dest: File, options?: { overwrite?: boolean }): void {
+    if (!this.exists || (dest.exists && !options?.overwrite)) throw Error('文件移动失败');
+    const data = lsGet(this.uri);
+    if (data !== null) {
+      lsSet(dest.uri, data);
+      if (lsGet(dest.uri) !== data) throw Error('浏览器存储空间不足');
+    }
+    const bytes = binary.get(this.uri);
+    if (bytes) binary.set(dest.uri, bytes);
     this.delete();
     this.uri = dest.uri;
   }

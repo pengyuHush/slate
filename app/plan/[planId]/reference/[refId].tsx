@@ -40,7 +40,6 @@ export default function ReferenceBreakdownScreen() {
   const createClip = useStore((state) => state.createClip);
   const updateClip = useStore((state) => state.updateClip);
   const deleteClip = useStore((state) => state.deleteClip);
-  const promoteClips = useStore((state) => state.promoteClips);
 
   const reference = db.references.find((r) => r.id === refId);
   const clips = useMemo(
@@ -235,7 +234,7 @@ export default function ReferenceBreakdownScreen() {
 
   const saveBatch = async (items: ClipRange[]) => {
     if (!frames) return 0;
-    const { created, added } = useStore.getState().saveCandidates(refId, items, frames);
+    const { created, added } = await useStore.getState().saveCandidates(refId, items, frames);
     // Backfill sequentially without holding the modal open or decoding in parallel.
     void (async () => {
       for (const clip of created) {
@@ -282,8 +281,7 @@ export default function ReferenceBreakdownScreen() {
     setSaving(true);
     try {
       const thumbUri = await createClipThumb(reference.uri, range.startMs);
-      const clipId = createClip(refId, { startMs: range.startMs, endMs: range.endMs, name, tagId, thumbUri }, frames);
-      if (addToShootList) promoteClips(planId, [clipId]);
+      await createClip(refId, { startMs: range.startMs, endMs: range.endMs, name, tagId, thumbUri }, frames, addToShootList);
       resetSelection();
       holdPlayback('save', range.endMs);
       setPending(null);
@@ -519,7 +517,7 @@ export default function ReferenceBreakdownScreen() {
                 onPress={() =>
                   Alert.alert('删除镜头？', clip.name, [
                     { text: '取消', style: 'cancel' },
-                    { text: '删除', style: 'destructive', onPress: () => deleteClip(clip.id) },
+                    { text: '删除', style: 'destructive', onPress: () => void deleteClip(clip.id).catch(() => undefined) },
                   ])
                 }
               >
@@ -577,8 +575,9 @@ export default function ReferenceBreakdownScreen() {
             setEditingClipId(null);
             setSheetError(null);
           }}
-          onSave={({ name, tagId }) => {
-            updateClip(editingClip.id, { name: name.trim() || editingClip.name, tagId });
+          onSave={async ({ name, tagId }) => {
+            try { await updateClip(editingClip.id, { name: name.trim() || editingClip.name, tagId }); }
+            catch { setSheetError('镜头保存失败，请重试'); return; }
             setEditingClipId(null);
             setSheetError(null);
           }}

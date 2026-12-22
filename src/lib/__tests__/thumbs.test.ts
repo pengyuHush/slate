@@ -63,12 +63,13 @@ vi.mock('expo-video-thumbnails', () => ({
 
 import { getThumbnailAsync } from 'expo-video-thumbnails';
 import { backfillThumbnails, captureFrame, createClipThumb, createReferenceThumb } from '../thumbs';
+import { extraFixture } from '../../domain/__tests__/fixtures/extra';
 import { emptyDb, type Db } from '../../domain/types';
 import { File } from 'expo-file-system';
 
 const seedDb = (): Db => {
   const db = emptyDb(0);
-  db.plans.push({ id: 'p1', title: 'P', createdAt: 0, updatedAt: 0 });
+  db.plans.push({ id: 'p1', title: 'P', createdAt: 0, updatedAt: 0, editOrder:['s1'],shootOrder:null,round:null });
   db.references.push(
     { id: 'r1', planId: 'p1', title: 'A', uri: 'file:///doc/a.mp4', thumbUri: null, durationMs: 1000, width: 0, height: 0, createdAt: 0 },
     { id: 'r2', planId: 'p1', title: 'B', uri: 'file:///doc/b.mp4', thumbUri: 'file:///doc/existing.jpg', durationMs: 1000, width: 0, height: 0, createdAt: 0 },
@@ -167,8 +168,8 @@ describe('backfillThumbnails', () => {
       clip.thumbUri = 'file:///doc/t.jpg';
     });
     db.materials.push(
-      { id: 'm1', shotId: 's1', uri: 'file:///doc/shot.mp4', thumbUri: null, durationMs: 5000, sizeBytes: 10, favorite: false, createdAt: 0 },
-      { id: 'm2', shotId: 's1', uri: 'file:///doc/shot2.mp4', thumbUri: 'file:///doc/has.jpg', durationMs: 5000, sizeBytes: 10, favorite: false, createdAt: 0 },
+      { id: 'm1', shotId: 's1', uri: 'file:///doc/shot.mp4', thumbUri: null, durationMs: 5000, sizeBytes: 10, takeNo:1,requestId:'req',reviewed:false,rating:'backup',availability:'present', createdAt: 0 },
+      { id: 'm2', shotId: 's1', uri: 'file:///doc/shot2.mp4', thumbUri: 'file:///doc/has.jpg', durationMs: 5000, sizeBytes: 10, takeNo:1,requestId:'req',reviewed:false,rating:'backup',availability:'present', createdAt: 0 },
     );
     const setMaterialThumb = vi.fn();
     const created = await backfillThumbnails(db, {
@@ -180,6 +181,12 @@ describe('backfillThumbnails', () => {
     expect(setMaterialThumb).toHaveBeenCalledTimes(1);
     expect(setMaterialThumb).toHaveBeenCalledWith('m1', expect.any(String));
     expect(vi.mocked(getThumbnailAsync).mock.calls.at(-1)?.[1]).toMatchObject({ time: 0 });
+  });
+
+  it('未整理原片按稳定 ID 补封面', async () => {
+    const setMaterialThumb = vi.fn();
+    await backfillThumbnails(extraFixture(), {setMaterialThumb,setReferenceThumb:vi.fn(),setClipThumb:vi.fn()});
+    expect(setMaterialThumb).toHaveBeenCalledWith('extra-2',expect.stringContaining('extra-2.jpg'));
   });
 
   it('引用的参考视频不存在时跳过该镜头，不崩', async () => {

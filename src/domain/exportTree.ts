@@ -1,85 +1,164 @@
 import { sanitizeName } from './format';
-import { planShots, shotMaterials } from './shot';
-import type { Db } from './types';
+import { effectivePreferred, statusOf } from './field';
+import { planShots } from './shot';
+import type { Availability, Db, ExtraTake, Material } from './types';
+
+export type Scope = 'default' | 'all' | 'picks' | 'preferred';
+export const includesExtras = (scope: Scope) => scope === 'default' || scope === 'all';
+export const labels = { pending: '待筛选', backup: '备选', preferred: '首选', rejected: '淘汰' };
+export const reasons = {
+  missing: '原片缺失', corrupt: '原片损坏', unknown: '暂时无法读取',
+  preferredMissing: '原首选缺失', preferredCorrupt: '原首选损坏',
+};
 
 export interface ExportFile {
-  /** 导出包内的文件名（含扩展名） */
+  id: string;
   name: string;
+  relativePath: string;
+  reason?: keyof typeof reasons;
   uri: string;
   size: number;
+  rating: Material['rating'];
+  takeNo: number;
+  modified?: number;
 }
 
 export interface ExportDir {
-  /** 「01_开场-切菜特写」 */
+  // Keep the serialized shape of 0.2.5 shot directories.
+  kind?: 'extra';
+  id: string;
   dirName: string;
+  shotNo: string;
+  shotName: string;
+  note: string;
   files: ExportFile[];
+  missing: ExportFile[];
 }
 
-export interface ExportTree {
-  /** 根目录名（计划标题） */
+export interface Manifest {
+  planId: string;
+  scope: Scope;
   rootName: string;
   dirs: ExportDir[];
   fileCount: number;
   totalBytes: number;
+  missingCount: number;
+  counts: { unshot: number; removed: number; noPreferred: number; pendingReview: number; excluded: number; excludedExtras?: number };
+  needsVerification: boolean;
 }
 
-function extensionOf(uri: string): string {
-  const clean = uri.split('?')[0] ?? uri;
-  const last = clean.split('/').pop() ?? '';
-  const dot = last.lastIndexOf('.');
-  if (dot <= 0) return 'mp4';
-  const ext = last.slice(dot + 1).toLowerCase();
-  return /^[a-z0-9]{2,5}$/.test(ext) ? ext : 'mp4';
+export function takeLabel(dir: ExportDir, takeNo: number) {
+  return (dir.kind === 'extra' ? '临时加拍 · 第 ' : dir.shotNo + ' 镜第 ') + String(takeNo).padStart(2, '0') + ' 条';
 }
 
-/**
- * 导出目录树：`<计划名>/<序号>_<镜头名>/<序号>_<镜头内序号>.<ext>`
- * 纯函数，供 UI 预览与 zip 打包共用（design.md 4.3）。
- * 没有素材的镜头也返回一个空目录项。
- */
-export function buildExportTree(db: Db, planId: string): ExportTree {
+function safeName(name: string, fallback: string) {
+  // 输出组件不能含类似 URI 转义的片段。仅调整导出名称，保留原始标题和普通百分号。
+  const value = sanitizeName(name, fallback).replace(/[\u0000-\u001f]|[\ud800-\udbff]$/g, '')
+    .replace(/%(?=[0-9a-f]{2})/gi, '％');
+  if (!value || value === '.' || value === '..') throw new Error('请修改无效的目录名');
+  return value;
+}
+
+export function buildManifest(
+  db: Db,
+  planId: string,
+  scope: Scope,
+  availability: (material: Material | ExtraTake) => { size: number; modified?: number; status?: Availability },
+): Manifest {
   const plan = db.plans.find((p) => p.id === planId);
-  const rootName = sanitizeName(plan?.title ?? '', '拍摄计划');
-  const dirs: ExportDir[] = [];
-  let fileCount = 0;
-  let totalBytes = 0;
-
-  for (const shot of planShots(db, planId)) {
-    const prefix = String(shot.index).padStart(2, '0');
-    const materials = shotMaterials(db, shot.id).slice().sort((a, b) => a.createdAt - b.createdAt);
-    const files: ExportFile[] = materials.map((material, i) => {
-      const seq = String(i + 1).padStart(2, '0');
-      fileCount += 1;
-      totalBytes += material.sizeBytes;
-      return {
-        name: `${prefix}_${seq}.${extensionOf(material.uri)}`,
-        uri: material.uri,
-        size: material.sizeBytes,
-      };
-    });
-    dirs.push({
-      dirName: `${prefix}_${sanitizeName(shot.name, `镜头${prefix}`)}`,
-      files,
-    });
-  }
-
-  return { rootName, dirs, fileCount, totalBytes };
-}
-
-/** 归档页展示用的文件夹行（含「收藏」虚拟目录） */
-export function buildArchiveRows(db: Db, planId: string) {
-  const tree = buildExportTree(db, planId);
-  const shots = planShots(db, planId);
-  const shotIds = new Set(shots.map((s) => s.id));
-  const favorites = db.materials.filter((m) => shotIds.has(m.shotId) && m.favorite);
-  return {
-    tree,
-    rows: tree.dirs.map((dir, i) => ({
-      key: shots[i]?.id ?? dir.dirName,
-      name: dir.dirName,
-      count: dir.files.length,
-    })),
-    favoriteCount: favorites.length,
-    favoriteBytes: favorites.reduce((sum, m) => sum + m.sizeBytes, 0),
+  if (!plan) throw new Error('计划不存在');
+  const tree: Manifest = {
+    planId, scope, rootName: safeName(plan.title, '拍摄计划'),
+    dirs: [], fileCount: 0, totalBytes: 0, missingCount: 0, needsVerification: false,
+    counts: { unshot: 0, removed: 0, noPreferred: 0, pendingReview: 0, excluded: 0 },
   };
+  function append(dir: ExportDir, material: Material | ExtraTake, takes: Set<number>,
+    selection?: { selected: boolean; historical: boolean; preferred: boolean; notes: string[] }) {
+    const { id, uri } = material;
+    const extra = 'extraNo' in material;
+    const takeNo = extra ? material.extraNo : material.takeNo;
+    const rating = extra ? 'pending' : material.rating;
+    if (!Number.isSafeInteger(takeNo) || takeNo < 1 || takes.has(takeNo)) throw new Error(`${dir.dirName} 条次无效或重复`);
+    takes.add(takeNo);
+    const ext = uri.split(/[?#]/)[0].match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase() ?? 'mp4';
+    const name = `${extra ? '加拍' : labels[rating]}_第${String(takeNo).padStart(2, '0')}条.${ext}`;
+    const { status, ...info } = availability(material);
+    const file: ExportFile = { id, uri, takeNo, rating, name, relativePath: `${dir.dirName}/${name}`, ...info };
+    const readable = Number.isSafeInteger(file.size) && file.size > 0;
+    const state = status ?? (readable ? 'present' : 'missing');
+    const lost = material.availability === 'missing' || material.availability === 'corrupt';
+    if (status && (rating !== 'rejected' || selection?.historical) &&
+      (state === 'present' ? lost : state !== material.availability)) tree.needsVerification = true;
+    if (state === 'unknown' || (state === 'present' && !readable)) {
+      tree.needsVerification = true;
+      dir.missing.push({ ...file, reason: 'unknown' });
+    } else if (state === 'present') {
+      if (selection?.historical) {
+        tree.counts.pendingReview++;
+        selection.notes.push(`第 ${String(takeNo).padStart(2, '0')} 条 · 原首选待复核`);
+      }
+      if (selection && !selection.selected) return;
+      dir.files.push(file);
+      tree.fileCount++;
+      tree.totalBytes += file.size;
+    } else {
+      file.reason = selection?.historical || selection?.preferred
+        ? state === 'corrupt' ? 'preferredCorrupt' : 'preferredMissing'
+        : state;
+      dir.missing.push(file);
+      tree.missingCount++;
+    }
+  }
+  const groups = new Map<string, Material[]>();
+  for (const material of db.materials) {
+    const list = groups.get(material.shotId) ?? [];
+    list.push(material);
+    groups.set(material.shotId, list);
+  }
+  for (const [i, shot] of planShots(db, planId).entries()) {
+    const prefix = String(i + 1).padStart(2, '0');
+    const dirName = `${prefix}_${safeName(shot.name, '镜头' + prefix)}${shot.cancelled ? '_已取消' : ''}`;
+    const materials = groups.get(shot.id) ?? [];
+    const compact = !includesExtras(scope);
+    const preferred = materials.find(m => effectivePreferred(shot, m));
+    const notes: string[] = [];
+    if (shot.retakeRequested && !shot.cancelled) notes.push('需补拍');
+    if (!materials.length) {
+      tree.counts[shot.lastTakeNo ? 'removed' : 'unshot']++;
+      notes.push(shot.lastTakeNo ? '已移除' : '未拍');
+    }
+    if (compact && !preferred && statusOf(db, shot) === '已通过') {
+      tree.counts.noPreferred++;
+      notes.push('已通过 · 未选首选');
+    }
+    const dir: ExportDir = { id: shot.id, shotNo: prefix, shotName: shot.name, dirName, files: [], missing: [], note: '' };
+    const takes = new Set<number>();
+    for (const material of materials.sort((a, b) => a.takeNo - b.takeNo)) {
+      const { rating } = material;
+      const historical = !preferred && (material.ratingBeforeLoss === 'preferred' || rating === 'preferred');
+      const selected = compact ? material === preferred || (scope === 'picks' && rating === 'backup' && !historical)
+        : scope === 'all' || rating !== 'rejected';
+      // An old first choice can still be missing after its rating was downgraded.
+      if (!selected && !historical) continue;
+      append(dir, material, takes, { selected, historical, preferred: preferred === material, notes });
+    }
+    const excluded = materials.length - dir.files.length - dir.missing.length;
+    tree.counts.excluded += excluded;
+    if (excluded) notes.push(excluded === materials.length ? '本次全部排除' : `已排除 ${excluded} 条`);
+    dir.note = notes.join(' · ');
+    tree.dirs.push(dir);
+  }
+  if (plan.extras?.length) {
+    if (includesExtras(scope)) {
+      const dir: ExportDir = { kind: 'extra', id: 'extras', shotNo: '', shotName: '临时加拍',
+        dirName: '临时加拍', files: [], missing: [], note: '' };
+      const takes = new Set<number>();
+      for (const extra of [...plan.extras].sort((a, b) => a.extraNo - b.extraNo)) append(dir, extra, takes);
+      tree.dirs.push(dir);
+    } else {
+      tree.counts.excludedExtras = plan.extras.length;
+      tree.counts.excluded += plan.extras.length;
+    }
+  }
+  return tree;
 }

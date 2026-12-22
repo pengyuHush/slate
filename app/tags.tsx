@@ -1,5 +1,7 @@
 import { VoiceInput } from '../src/components/VoiceInput';
-import React, { useState } from 'react';
+import { Choice, dimensions } from '../src/components/FieldFilters';
+import type { Tag } from '../src/domain/types';
+import React, { useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ScreenShell } from '../src/components/ScreenShell';
 import { TagChip } from '../src/components/TagChip';
@@ -15,23 +17,45 @@ export default function TagManagerScreen() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
 
+  const [dimension, setDimension] = useState<Tag['dimension']>('other');
+  const saving = useRef(false);
+  const save = async (task: () => Promise<void>) => {
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      await task();
+    } catch (error) {
+      Alert.alert('保存失败', String(error));
+    } finally {
+      saving.current = false;
+    }
+  };
+  const rename = (tagId: string) => save(async () => {
+    if (await updateTag(tagId, editingName)) setEditingId(null);
+    else Alert.alert('改名失败', '名字为空或已存在');
+  });
   const usage = (tagId: string) =>
-    db.clips.filter((c) => c.tagId === tagId).length + db.shots.filter((s) => s.tagId === tagId).length;
+    db.clips.filter((c) => c.tagId === tagId).length + db.shots.filter((s) => s.tagIds.includes(tagId)).length;
 
-  const onAdd = () => {
+  const onAdd = () => save(async () => {
     const trimmed = draft.trim();
     if (!trimmed) return;
-    const id = createTag(trimmed);
+    const id = await createTag(trimmed, dimension);
     if (!id) {
       Alert.alert('标签已存在', '换一个名字试试');
       return;
     }
     setDraft('');
-  };
+  });
 
   return (
     <ScreenShell title="标签管理" back>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.addRow}>
+          {(Object.keys(dimensions) as Tag['dimension'][]).map(key => (
+            <Choice key={key} label={dimensions[key]} active={key === dimension} onPress={() => setDimension(key)} />
+          ))}
+        </View>
         <View style={styles.addRow}>
           <VoiceInput voiceLabel="新增标签" grow
             value={draft}
@@ -58,7 +82,7 @@ export default function TagManagerScreen() {
           {db.tags.map((tag) => (
             <View key={tag.id} style={styles.row}>
               {editingId !== tag.id && <TagChip name={tag.name} color={tag.color} />}
-              {editingId !== tag.id && <Text style={styles.usage}>被 {usage(tag.id)} 处引用</Text>}
+              {editingId !== tag.id && <Text style={styles.usage}>{dimensions[tag.dimension]} · 被 {usage(tag.id)} 处引用</Text>}
               {editingId === tag.id ? (
                 <>
                   <VoiceInput voiceLabel="标签名称" grow
@@ -66,16 +90,10 @@ export default function TagManagerScreen() {
                     onChangeText={setEditingName}
                     style={styles.renameInput}
                     autoFocus
-                    onSubmitEditing={() => {
-                      if (!updateTag(tag.id, editingName)) Alert.alert('改名失败', '名字为空或已存在');
-                      setEditingId(null);
-                    }}
+                    onSubmitEditing={() => rename(tag.id)}
                   />
                   <Pressable
-                    onPress={() => {
-                      if (!updateTag(tag.id, editingName)) Alert.alert('改名失败', '名字为空或已存在');
-                      setEditingId(null);
-                    }}
+                    onPress={() => rename(tag.id)}
                     hitSlop={8}
                   >
                     <Text style={styles.action}>保存</Text>
@@ -94,9 +112,9 @@ export default function TagManagerScreen() {
                   </Pressable>
                   <Pressable
                     onPress={() =>
-                      Alert.alert('删除标签？', `「${tag.name}」被 ${usage(tag.id)} 处引用，删除后这些镜头会变成无标签。`, [
+                      Alert.alert('删除标签？', `「${tag.name}」被 ${usage(tag.id)} 处引用，删除后只解除此标签的关联。`, [
                         { text: '取消', style: 'cancel' },
-                        { text: '删除', style: 'destructive', onPress: () => deleteTag(tag.id) },
+                        { text: '删除', style: 'destructive', onPress: () => { void save(async () => { await deleteTag(tag.id); }); } },
                       ])
                     }
                     hitSlop={8}
@@ -109,7 +127,7 @@ export default function TagManagerScreen() {
           ))}
         </View>
 
-        <Text style={styles.note}>内置标签可以改名或删除；删除后引用它的镜头会回到「无标签」，不会删镜头。</Text>
+        <Text style={styles.note}>内置标签可以改名或删除；删除不会影响其他标签或原片。</Text>
       </ScrollView>
     </ScreenShell>
   );

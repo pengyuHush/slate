@@ -1,6 +1,6 @@
 {
   "name": "slate",
-  "version": "0.2.3",
+  "version": "0.2.8",
   "main": "expo-router/entry",
   "private": true,
   "dependencies": {

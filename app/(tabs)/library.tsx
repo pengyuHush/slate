@@ -76,8 +76,8 @@ export default function LibraryScreen() {
       {preview && <MediaPreview title={preview.clip.name} uri={preview.uri} startMs={preview.clip.startMs}
         endMs={preview.clip.endMs} onClose={() => setPreview(null)} />}
       {editing && <ReferenceNameSheet visible kind="clip" heading="修改镜头名称" defaultName={editing.name}
-        onCancel={() => setEditing(null)} onSave={(name) => {
-          useStore.getState().updateClip(editing.id, { name });
+        onCancel={() => setEditing(null)} onSave={async (name) => {
+          try { await useStore.getState().updateClip(editing.id, { name }); } catch { return; }
           setEditing(null);
         }} />}
     </View>

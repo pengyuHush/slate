@@ -1,4 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system';
+import { stringifyLocal } from './slatePaths';
 
 /**
  * 沙盒目录约定（design.md 5.3）。
@@ -19,6 +20,7 @@ export const dbPrevFile = () => new File(ROOT, 'db.prev.json');
 export const dbTmpFile = () => new File(ROOT, '.db-tmp');
 
 export const planDir = (planId: string) => new Directory(PLANS_DIR, planId);
+export const extraDir = (planId: string) => new Directory(planDir(planId), 'extras');
 export const refDir = (planId: string) => new Directory(planDir(planId), 'references');
 export const shotsDir = (planId: string) => new Directory(planDir(planId), 'shots');
 export const shotDir = (planId: string, shotId: string) => new Directory(shotsDir(planId), shotId);
@@ -45,26 +47,27 @@ export async function readJson<T>(file: File): Promise<T | null> {
   }
 }
 
-/**
- * 原子写 JSON：先写 tmp，再把旧文件转成 prev，最后 tmp 覆盖正式文件。
- * 每次调用都重新构造 File 实例，避免 move 改写实例 uri 后污染下一次写入。
- */
+// Expo 的 overwrite 会先删目标。仅在同一目录内改名到空路径，旧版始终可从
+// target 或 previous 读取。调用方按记录串行写入，读取时仍须校验内容和归属。
+export function publishStaged(tmp: File, target: File, previous: File, keepPrevious = false) {
+  if (target.exists) {
+    if (previous.exists) previous.delete();
+    new File(target.uri).moveSync(previous, { overwrite: false });
+  }
+  // 不回收失败时的 previous，进程中断或下次重试仍有同一份已提交记录。
+  tmp.moveSync(target, { overwrite: false });
+  if (!keepPrevious) deleteQuietly(previous);
+}
+
 export async function writeJsonAtomic(value: unknown): Promise<void> {
   ensureDir(ROOT);
   const tmp = dbTmpFile();
   const file = dbFile();
   const prev = dbPrevFile();
-  const payload = JSON.stringify(value);
+  const payload = stringifyLocal(value, ROOT.uri);
   if (!tmp.exists) tmp.create({ intermediates: true, overwrite: true });
   await tmp.write(payload);
-  if (file.exists) {
-    try {
-      await file.copy(prev, { overwrite: true });
-    } catch {
-      // prev 只是备份，失败不阻断主写入
-    }
-  }
-  await tmp.move(file, { overwrite: true });
+  publishStaged(tmp, file, prev, true);
 }
 
 export function deleteQuietly(target: File | Directory): void {

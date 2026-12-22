@@ -1,7 +1,7 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useNavigation, usePreventRemove, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { File } from 'expo-file-system';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CaptureFormatSheet, formatLabel } from '../src/components/capture/CaptureFormatSheet';
@@ -11,7 +11,6 @@ import {
   capturePreviewSupported,
   getCapturePreview,
   requestCapturePermissions,
-  saveRecordingToGallery,
   toCaptureError,
   type CaptureFormat,
   type CapturePreviewHandle,
@@ -20,12 +19,16 @@ import {
   type RecordedVideo,
 } from '../src/lib/capture';
 import { openAppSettings } from '../src/lib/permissions';
+import { createExtraImport, createImport, deliverRecording } from '../src/lib/captureImport';
+import { saveCapture, takeExtraCamera } from '../src/lib/extraCapture';
+import { newId } from '../src/domain/ids';
 import { useStore } from '../src/store';
 import { colors, fontSize, radius, space } from '../src/theme/design';
 
 type NativePreviewComponent = React.ComponentType<
   CapturePreviewProps & { ref?: React.Ref<CapturePreviewHandle> }
 >;
+type Phase = 'ready' | 'starting' | 'recording' | 'saving' | 'discarding' | 'checking' | 'importing' | 'leaving';
 
 function formatClock(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -36,12 +39,17 @@ function formatClock(ms: number): string {
 
 export default function CaptureScreen() {
   const router = useRouter();
+  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
-  const params = useLocalSearchParams<{ planId: string; shotId: string }>();
-  const shotId = params.shotId;
-  const shot = useStore((state) => state.db.shots.find((item) => item.id === shotId));
-  const addMaterials = useStore((state) => state.addMaterials);
+  const params = useLocalSearchParams<{ planId: string; shotId?: string; requestId?: string; kind?: string; launchId?:string }>();
+  const [{ planId, shotId = '', kind, requestId, launchId = '' }] = useState(() => ({ ...params, requestId: params.requestId ?? newId('mat') }));
+  const extra = kind === 'extra' && !shotId;
+  const plan = useStore(state => state.db.plans.find(p => p.id === planId));
+  const shot = useStore(state => state.db.shots.find(s => s.id === shotId && s.planId === planId && !s.cancelled));
+  const number = (plan?.editOrder.indexOf(shotId) ?? -1) + 1;
+  const valid = capturePreviewSupported() && !!plan && (extra || ((!kind || kind === 'shot') && !!shot && number > 0));
+  const clearUndo = useStore((state) => state.clearUndo);
 
   const NativePreview = useMemo<NativePreviewComponent | null>(() => {
     if (!capturePreviewSupported()) return null;
@@ -49,12 +57,29 @@ export default function CaptureScreen() {
   }, []);
 
   const previewRef = useRef<CapturePreviewHandle>(null);
-  const finishingRef = useRef(false);
-  const closeAfterStopRef = useRef(false);
+  const authorized = useRef(false);
+  const recordingId = useRef<string | null>(null);
+  const issued = useRef<string | null>(null);
+  const stopSequence = useRef(0);
+  const returned = useRef(false);
+  const [phase, setPhase] = useState<Phase>('ready');
+  const current = useRef<Phase>('ready');
+  const transition = useCallback((next: Phase) => {
+    current.current = next;
+    setPhase(next);
+  }, []);
+  const locked = phase !== 'ready' && phase !== 'leaving';
+  const recording = phase === 'recording';
+  const saving = phase === 'saving' || phase === 'importing';
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [permission, setPermission] = useState<'checking' | 'granted' | 'denied'>('checking');
   const [ready, setReady] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const inFront = useRef(false);
+  const [sessionError, setSessionError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [suspect, setSuspect] = useState<RecordedVideo | null>(null);
   const [formats, setFormats] = useState<CaptureFormat[]>([]);
   const [activeFormatId, setActiveFormatId] = useState<string | null>(null);
   const [position, setPosition] = useState<CapturePosition>('back');
@@ -64,45 +89,69 @@ export default function CaptureScreen() {
   const [roll, setRoll] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [exposure, setExposure] = useState(0);
-  const [recording, setRecording] = useState(false);
   const [durationMs, setDurationMs] = useState(0);
-  const [importing, setImporting] = useState(false);
+  const [active, setActive] = useState(AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
   const [formatOpen, setFormatOpen] = useState(false);
   const [focusPoint, setFocusPoint] = useState<{ x: number; y: number } | null>(null);
 
-  useEffect(() => {
-    if (permission !== 'denied') return;
-    let backgrounded = false;
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'background') backgrounded = true;
-      if (backgrounded && state === 'active') setPermission('checking');
-    });
-    return () => subscription.remove();
-  }, [permission]);
+  // 导航拦截与手势配置在 layout 阶段生效。启动和最终返回放在之后的 effect。
+  usePreventRemove(locked, () => {});
+  useLayoutEffect(() => {
+    navigation.setOptions({ gestureEnabled: !locked });
+  }, [navigation, locked]);
+
+  useFocusEffect(useCallback(() => {
+    inFront.current = true;
+    setFocused(true);
+    return () => {
+      inFront.current = false;
+      setFocused(false);
+    };
+  }, []));
 
   useEffect(() => {
-    if (permission !== 'checking' || !capturePreviewSupported()) return;
+    if (phase !== 'leaving' || !active || !focused || !inFront.current || returned.current) return;
+    returned.current = true;
+    if ((extra && !authorized.current) || !router.canGoBack()) router.dismissTo(plan ? `/plan/${planId}` : '/');
+    else router.back();
+  }, [active, focused, extra, phase, plan, planId, router]);
+
+  useEffect(() => {
+    let backgrounded = false;
+    const subscription = AppState.addEventListener('change', (state) => {
+      setActive(state === 'active');
+      if (state === 'background') backgrounded = true;
+      if (backgrounded && state === 'active' && !extra) {
+        backgrounded = false;
+        setPermission(p => p === 'denied' ? 'checking' : p);
+      }
+    });
+    return () => subscription.remove();
+  }, [extra]);
+
+  useEffect(() => {
+    if (permission !== 'checking' || !valid) return;
     let cancelled = false;
-    void requestCapturePermissions()
-      .then((granted) => {
-        if (cancelled) return;
-        setPermission(granted ? 'granted' : 'denied');
-      })
-      .catch(() => {
-        if (!cancelled) setPermission('denied');
-      });
+    const check = async () => {
+      if (extra && !authorized.current) {
+        if (!takeExtraCamera(planId, requestId, launchId)) return transition('leaving');
+        authorized.current = true;
+      }
+      const granted = await requestCapturePermissions().catch(() => false);
+      if (cancelled || current.current !== 'ready') return;
+      setPermission(granted ? 'granted' : 'denied');
+      if (granted) return;
+      if (extra) transition('leaving');
+      Alert.alert('需要相机和麦克风权限', CAPTURE_ERROR_MESSAGES['permission-denied'], [
+        { text: '返回', onPress: () => { if (current.current === 'ready') transition('leaving'); } },
+        { text: '去设置', onPress: () => void openAppSettings() },
+      ]);
+    };
+    void check();
     return () => {
       cancelled = true;
     };
-  }, [permission]);
-
-  useEffect(() => {
-    if (permission !== 'denied') return;
-    Alert.alert('需要相机和麦克风权限', CAPTURE_ERROR_MESSAGES['permission-denied'], [
-      { text: '返回', onPress: () => router.back() },
-      { text: '去设置', onPress: () => void openAppSettings() },
-    ]);
-  }, [permission, router]);
+  }, [extra, launchId, permission, planId, requestId, transition, valid]);
 
   useEffect(
     () => () => {
@@ -111,56 +160,58 @@ export default function CaptureScreen() {
     [],
   );
 
-  const cleanupTemp = useCallback((uri: string | undefined) => {
-    if (!uri) return;
+  const cleanupTemp = (uri: string) => {
+    if (!/^file:\/\/[^?#]*\/tmp\/capture-[\w-]+\.mov$/.test(uri)) return;
     try {
       const file = new File(uri);
       if (file.exists) file.delete();
     } catch {
       // 临时文件清理失败不影响入库结果
     }
-  }, []);
+  };
 
-  const finishRecording = useCallback(
-    async (video: RecordedVideo) => {
-      if (finishingRef.current) return;
-      finishingRef.current = true;
+  const finishRecording = ({ recordingId: id, ...video }: RecordedVideo & { recordingId: string }) => {
+    if (!id || id !== recordingId.current) return;
+    recordingId.current = null;
+    if (current.current === 'discarding') {
+      cleanupTemp(video.uri);
+      return transition('leaving');
+    }
+    if (current.current === 'starting') clearUndo();
+    if (video.warning) {
+      setSuspect(video);
+      return transition('checking');
+    }
+    importRecording(video);
+  };
 
-      if (closeAfterStopRef.current) {
-        cleanupTemp(video.uri);
-        closeAfterStopRef.current = false;
-        finishingRef.current = false;
-        router.back();
-        return;
-      }
-
-      setImporting(true);
-      try {
-        const result = await addMaterials(shotId, [{ ...video, sizeBytes: video.fileSize }]);
-        if (result.added.length === 0) {
-          throw new Error('入库失败，请重试');
-        }
+  const importRecording = (video: RecordedVideo) => {
+    transition('importing');
+    saveCapture(
+      () => extra ? createExtraImport(planId, video, requestId) : createImport(planId, shotId, 'camera', video, requestId),
+      (materialId, request) => {
         try {
-          await saveRecordingToGallery(video.uri);
+          deliverRecording(request, materialId, launchId);
         } catch {
-          Alert.alert('未能保存到系统相册', '原片已保存到当前镜头。请检查照片添加权限和可用空间。', [
-            { text: '知道了' },
-            { text: '去设置', onPress: () => void openAppSettings() },
-          ]);
+          Alert.alert('未能打开回放', '原片归属已变化，请回到原计划核对。');
         }
-        router.back();
-      } catch (error) {
-        Alert.alert('保存失败', error instanceof Error ? error.message : '这段视频没有存进当前镜头，请重试');
-      } finally {
-        cleanupTemp(video.uri);
-        setImporting(false);
-        finishingRef.current = false;
-      }
-    },
-    [addMaterials, cleanupTemp, router, shotId],
-  );
+        transition('leaving');
+      },
+      () => transition('leaving'),
+    );
+  };
 
-  const onReady = (event: { formats: CaptureFormat[]; activeFormatId: string | null }) => {
+  const resolveWarning = (keep: boolean) => {
+    if (!suspect || current.current !== 'checking' || !active || !inFront.current) return;
+    setSuspect(null);
+    if (keep) return importRecording(suspect);
+    cleanupTemp(suspect.uri);
+    transition('ready');
+  };
+
+  const onReady = (event: { formats: CaptureFormat[]; activeFormatId: string | null; position?: CapturePosition }) => {
+    if (event.position && event.position !== position) return;
+    setSessionError('');
     setFormats(event.formats);
     setActiveFormatId((current) => {
       if (current && event.formats.some((format) => format.id === current)) return current;
@@ -169,53 +220,94 @@ export default function CaptureScreen() {
     setReady(true);
   };
 
-  const onError = useCallback((event: { code: string; message: string }) => {
+  const onError = (event: { code: string; message: string }) => {
     const mapped = toCaptureError({ code: event.code, message: event.message });
-    Alert.alert('相机出错', CAPTURE_ERROR_MESSAGES[mapped.code] ?? mapped.message);
-  }, []);
+    setReady(false);
+    setFormatOpen(false);
+    setSessionError(event.message || CAPTURE_ERROR_MESSAGES[mapped.code]);
+  };
 
-  const toggleRecord = async () => {
-    if (importing) return;
-    if (recording) {
-      await previewRef.current?.stopRecording();
-      return;
-    }
+  useEffect(() => {
+    const id = recordingId.current;
+    const preview = previewRef.current;
+    if (phase !== 'starting' || !id || issued.current === id || !preview) return;
+    issued.current = id;
+    const start = async () => {
+      try {
+        await preview.startRecording(id, activeFormatId ?? undefined);
+      } catch (error) {
+        if (recordingId.current !== id || current.current !== 'starting') return;
+        recordingId.current = null;
+        transition('ready');
+        const mapped = toCaptureError(error);
+        Alert.alert('无法开始录制', CAPTURE_ERROR_MESSAGES[mapped.code] ?? mapped.message);
+      }
+    };
+    void start();
+  }, [activeFormatId, phase, transition]);
+
+  const stop = async (id: string, intent: 'saving' | 'discarding') => {
+    const preview = previewRef.current;
+    if (current.current !== 'recording' || recordingId.current !== id || !preview) return;
+    const sequence = ++stopSequence.current;
+    transition(intent);
     try {
-      setDurationMs(0);
-      await previewRef.current?.startRecording(activeFormatId ?? undefined);
-    } catch (error) {
-      const mapped = toCaptureError(error);
-      Alert.alert('无法开始录制', CAPTURE_ERROR_MESSAGES[mapped.code] ?? mapped.message);
+      await preview.stopRecording(id);
+    } catch {
+      // 原生可能已结束甚至已经投递终态。只有核实仍在录制才允许重新停录。
+      const waiting = () => recordingId.current === id && sequence === stopSequence.current && current.current === intent;
+      const check = async () => {
+        if (!waiting()) return;
+        try {
+          const stillRecording = await preview.isRecording(id);
+          if (!waiting() || !stillRecording) return;
+          transition('recording');
+          Alert.alert('未能停止录制', '相机仍在录制，请再点一次停止。');
+        } catch {
+          if (waiting()) Alert.alert('暂时无法确认录制状态', '请重新确认相机是否仍在录制。', [
+            { text: '重新确认', onPress: () => void check() },
+          ]);
+        }
+      };
+      await check();
     }
+  };
+
+  const toggleRecord = () => {
+    if (current.current === 'recording' && recordingId.current) return void stop(recordingId.current, 'saving');
+    if (!active || !inFront.current || !ready || !valid || current.current !== 'ready' || !previewRef.current) return;
+    recordingId.current = newId('rec');
+    setDurationMs(0);
+    transition('starting');
   };
 
   const close = () => {
-    if (importing) return;
-    if (recording) {
+    const id = recordingId.current;
+    if (current.current === 'recording' && id) {
+      const sequence = stopSequence.current;
       Alert.alert('放弃这段录制？', '正在录制，关闭会丢弃这段视频。', [
         { text: '继续拍', style: 'cancel' },
-        {
-          text: '放弃',
-          style: 'destructive',
-          onPress: () => {
-            closeAfterStopRef.current = true;
-            void previewRef.current?.stopRecording();
-          },
-        },
+        { text: '放弃', style: 'destructive', onPress: () => {
+          if (sequence === stopSequence.current) void stop(id, 'discarding');
+        } },
       ]);
       return;
     }
-    router.back();
+    if (current.current === 'ready') transition('leaving');
   };
 
   const switchCamera = () => {
-    if (recording || importing) return;
+    if (current.current !== 'ready' || (!ready && !sessionError)) return;
+    setReady(false);
+    setSessionError('');
     setTorch(false);
+    setZoom(1);
+    setExposure(0);
     setPosition((current) => (current === 'back' ? 'front' : 'back'));
   };
 
   const toggleTorch = () => {
-    if (position === 'front' || recording) return;
+    if (position === 'front' || current.current !== 'ready') return;
     const next = !torch;
     setTorch(next);
     void previewRef.current?.setTorch(next).catch(() => setTorch(false));
@@ -239,11 +331,11 @@ export default function CaptureScreen() {
     void previewRef.current?.focusAt(x, y).catch(() => undefined);
   };
 
-  if (!capturePreviewSupported() || !shot) {
+  if (!valid && !locked) {
     return (
       <View style={styles.missing}>
         <Text style={styles.missingText}>这个页面只在 iOS 拍摄页可用</Text>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.missingBtn}>
+        <Pressable accessibilityRole="button" onPress={close} style={styles.missingBtn}>
           <Text style={styles.missingBtnText}>返回</Text>
         </Pressable>
       </View>
@@ -253,26 +345,34 @@ export default function CaptureScreen() {
   const top = Math.max(insets.top, 12);
   const bottom = Math.max(insets.bottom, 16);
   const activeFormat = formats.find((format) => format.id === activeFormatId);
-  const formatText = activeFormat ? formatLabel(activeFormat) : '4K · 60';
+  const formatText = ready && activeFormat ? formatLabel(activeFormat) : '画质';
 
   return (
     <View style={styles.root}>
       <StatusBar hidden />
       {permission === 'granted' && NativePreview ? (
         <NativePreview
+          key={attempt}
           ref={previewRef}
           style={StyleSheet.absoluteFill}
           position={position}
           onReady={({ nativeEvent }) => onReady(nativeEvent)}
           onFormatChanged={({ nativeEvent }) => setActiveFormatId(nativeEvent.formatId)}
-          onRecordingStarted={() => {
-            setRecording(true);
-            setDurationMs(0);
+          onRecordingStarted={({ nativeEvent }) => {
+            if (nativeEvent.recordingId !== recordingId.current || current.current !== 'starting') return;
+            clearUndo();
+            transition('recording');
           }}
-          onRecordingTick={({ nativeEvent }) => setDurationMs(nativeEvent.durationMs)}
-          onRecordingFinished={({ nativeEvent: video }) => {
-            setRecording(false);
-            void finishRecording(video);
+          onRecordingTick={({ nativeEvent }) => {
+            if (nativeEvent.recordingId === recordingId.current) setDurationMs(nativeEvent.durationMs);
+          }}
+          onRecordingFinished={({ nativeEvent }) => finishRecording(nativeEvent)}
+          onRecordingFailed={({ nativeEvent }) => {
+            if (!nativeEvent.recordingId || nativeEvent.recordingId !== recordingId.current) return;
+            recordingId.current = null;
+            if (current.current === 'discarding') return transition('leaving');
+            transition('ready');
+            Alert.alert('录制失败', nativeEvent.message || '请重新录制。');
           }}
           onError={({ nativeEvent }) => onError(nativeEvent)}
           onTilt={({ nativeEvent }) => setRoll(nativeEvent.rollDegrees)}
@@ -315,13 +415,13 @@ export default function CaptureScreen() {
           <Text style={styles.roundGlyph}>✕</Text>
         </Pressable>
         <Text style={styles.title} numberOfLines={1}>
-          镜头 {String(shot.index).padStart(2, '0')} · {shot.name}
+          {extra ? `临时加拍 · ${plan?.title ?? ''}` : `镜头 ${String(number).padStart(2, '0')} · ${shot?.name ?? ''}`}
         </Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="选择画质"
           onPress={() => setFormatOpen(true)}
-          disabled={recording}
+          disabled={!ready || phase !== 'ready'}
           style={styles.formatChip}
         >
           <Text style={styles.formatText}>{formatText}</Text>
@@ -329,7 +429,8 @@ export default function CaptureScreen() {
       </View>
 
       <View style={[styles.sideRail, { top: top + 58 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="切换前后摄" onPress={switchCamera} style={styles.roundBtn}>
+        <Pressable accessibilityRole="button" accessibilityLabel="切换前后摄" onPress={switchCamera}
+          disabled={phase !== 'ready' || (!ready && !sessionError)} style={styles.roundBtn}>
           <Text style={styles.sideGlyph}>⟳</Text>
         </Pressable>
         {position === 'back' ? (
@@ -389,9 +490,9 @@ export default function CaptureScreen() {
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={recording ? '停止录制' : '开始录制'}
-          accessibilityState={{ busy: importing }}
-          disabled={!ready || importing}
+          accessibilityLabel={recording || saving || phase === 'discarding' ? '停止录制' : '开始录制'}
+          accessibilityState={{ busy: locked && !recording }}
+          disabled={!active || !focused || (!recording && (!ready || phase !== 'ready'))}
           onPress={() => void toggleRecord()}
           style={styles.recordOuter}
         >
@@ -399,15 +500,42 @@ export default function CaptureScreen() {
         </Pressable>
 
         <Text style={styles.hint}>
-          {importing ? '正在保存原片…' : recording ? '再点一下停止' : '点按对焦 · 双击空白处开始录制'}
+          {saving ? '正在保存原片…' : phase === 'discarding' ? '正在放弃录制…' : phase === 'starting' ? '正在启动录制…'
+            : recording ? '再点一下停止' : !ready ? '正在等待相机就绪…' : '点按对焦 · 点录制键开始录制'}
         </Text>
       </View>
+
+      {sessionError && phase === 'ready' ? (
+        <View style={styles.notice}>
+          <Text style={styles.permissionText}>{sessionError}</Text>
+          <Pressable accessibilityRole="button" style={styles.permissionBtn} onPress={() => {
+            if (current.current !== 'ready') return;
+            setSessionError('');
+            setTorch(false);
+            setAttempt(value => value + 1);
+          }}>
+            <Text style={styles.permissionBtnText}>重试相机</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {suspect ? (
+        <View style={[styles.permissionBox, styles.warning]} accessibilityViewIsModal>
+          <Text style={styles.title}>这条录制需要检查</Text>
+          <Text style={styles.permissionText}>{suspect.warning}</Text>
+          <Pressable accessibilityRole="button" style={styles.permissionBtn} onPress={() => resolveWarning(true)}>
+            <Text style={styles.permissionBtnText}>保留原片</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" style={styles.missingBtn} onPress={() => resolveWarning(false)}>
+            <Text style={styles.missingBtnText}>放弃并重拍</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       <CaptureFormatSheet
         visible={formatOpen}
         formats={formats}
         activeFormatId={activeFormatId}
-        disabled={recording}
+        disabled={phase !== 'ready'}
         onClose={() => setFormatOpen(false)}
         onSelect={(format) => {
           setActiveFormatId(format.id);
@@ -424,6 +552,9 @@ export default function CaptureScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
+  warning: { zIndex: 5, backgroundColor: 'rgba(0,0,0,0.93)', padding: space.xl },
+  notice: { position:'absolute', top:'32%', left:space.xl, right:space.xl, alignItems:'center',
+    backgroundColor:'rgba(0,0,0,0.84)', padding:space.lg, borderRadius:radius.md, gap:space.md, zIndex:4 },
   missing: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.md, backgroundColor: colors.bg },
   missingText: { color: colors.textSecondary, fontSize: fontSize.body },
   missingBtn: { paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: radius.pill, backgroundColor: colors.surface },

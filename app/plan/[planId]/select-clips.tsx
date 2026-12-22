@@ -52,9 +52,13 @@ export default function SelectClipsScreen() {
     setSelected((current) => (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]));
   };
 
-  const onAdd = () => {
-    if (!selected.length) return;
-    const result = promoteClips(planId, selected);
+  const [adding,setAdding]=useState(false);
+  const onAdd = async () => {
+    if (!selected.length || adding) return;
+    setAdding(true);
+    const result = await promoteClips(planId, selected).catch(()=>null);
+    setAdding(false);
+    if (!result) return Alert.alert('加入失败，请重试');
     setSelected([]);
     if (result.added === 0) {
       Alert.alert('没有加入新镜头', '所选参考镜头已经在镜头清单里');
@@ -84,7 +88,7 @@ export default function SelectClipsScreen() {
               合计 {formatClipTime(selectedDuration)} · 来自 {selectedSources} 个视频
             </Text>
           </View>
-          <PrimaryButton label="加入计划" size="sm" disabled={selected.length === 0} onPress={onAdd} />
+          <PrimaryButton label="加入计划" size="sm" disabled={adding || selected.length === 0} onPress={onAdd} />
         </View>
       }
     >

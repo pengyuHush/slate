@@ -16,6 +16,7 @@ export function demoDb(now: number = Date.now()): Db {
     episode: '第 3 期',
     description: '三道家常菜的快手做法，开头钩子用切菜特写。',
     createdAt: now,
+    editOrder: [], shootOrder: null, round: null,
     updatedAt: now,
   });
 
@@ -47,12 +48,13 @@ export function demoDb(now: number = Date.now()): Db {
       thumbUri: null,
       createdAt: now + index,
     });
+    db.plans[0]!.editOrder.push(id);
     db.shots.push({
       id,
       planId,
-      index: index + 1,
+      cancelled:false, retakeRequested:false, confirmedIds:[], lastTakeNo: index < 2 ? 1 : 0,
       name,
-      tagId: tags[index] ?? null,
+      tagIds: [tags[index]!],
       referenceId: refId,
       startMs,
       endMs: startMs + 6000,
@@ -66,12 +68,12 @@ export function demoDb(now: number = Date.now()): Db {
         thumbUri: null,
         durationMs: 8000 + index * 2000,
         sizeBytes: (index + 1) * 12 * 1024 * 1024,
-        favorite: index === 0,
+        rating: index === 0 ? 'backup' : 'pending', takeNo: 1, reviewed:false, availability:'unknown',requestId: id,
         createdAt: now + index * 1000,
       });
     }
   });
 
-  db.lastShootShotId = null;
+
   return db;
 }

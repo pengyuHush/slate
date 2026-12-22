@@ -1,0 +1,177 @@
+[
+  {
+    "batch": {
+      "id": "b-olddefault",
+      "tree": {
+        "planId": "p1",
+        "scope": "default",
+        "rootName": "旧计划",
+        "dirs": [
+          {
+            "id": "s1",
+            "dirName": "01_开场",
+            "files": [
+              {
+                "id": "m1",
+                "uri": "file:///docs/shots/1.mp4",
+                "takeNo": 1,
+                "rating": "backup",
+                "name": "备选_第01条.mp4",
+                "size": 200
+              },
+              {
+                "id": "m2",
+                "uri": "file:///docs/shots/2.mp4",
+                "takeNo": 2,
+                "rating": "backup",
+                "name": "备选_第02条.mp4",
+                "size": 200
+              },
+              {
+                "id": "m3",
+                "uri": "file:///docs/shots/3.mp4",
+                "takeNo": 3,
+                "rating": "backup",
+                "name": "备选_第03条.mp4",
+                "size": 2000
+              },
+              {
+                "id": "m4",
+                "uri": "file:///docs/shots/4.mp4",
+                "takeNo": 4,
+                "rating": "backup",
+                "name": "备选_第04条.mp4",
+                "size": 2000
+              }
+            ],
+            "missing": [],
+            "note": "已排除 1 条"
+          }
+        ],
+        "fileCount": 4,
+        "totalBytes": 4400,
+        "missingCount": 0
+      },
+      "budget": 650,
+      "items": [
+        {
+          "status": "已确认收到",
+          "bytes": 636,
+          "retry": 2
+        },
+        {
+          "status": "已发起分享",
+          "bytes": 636
+        },
+        {
+          "status": "已确认收到",
+          "bytes": 2000
+        },
+        {
+          "status": "已确认收到",
+          "original": true
+        }
+      ]
+    },
+    "names": [
+      "旧计划_b-olddefault_01-of-04-r2.zip",
+      "旧计划_b-olddefault_02-of-04.zip",
+      "01_b-olddefault_03-of-04_备选_第03条.mp4",
+      "01_b-olddefault_04-of-04_备选_第04条.mp4"
+    ]
+  },
+  {
+    "batch": {
+      "id": "b-oldall",
+      "tree": {
+        "planId": "p1",
+        "scope": "all",
+        "rootName": "旧计划",
+        "dirs": [
+          {
+            "id": "s1",
+            "dirName": "01_开场",
+            "files": [
+              {
+                "id": "m1",
+                "uri": "file:///docs/shots/1.mp4",
+                "takeNo": 1,
+                "rating": "backup",
+                "name": "备选_第01条.mp4",
+                "size": 200
+              },
+              {
+                "id": "m2",
+                "uri": "file:///docs/shots/2.mp4",
+                "takeNo": 2,
+                "rating": "backup",
+                "name": "备选_第02条.mp4",
+                "size": 200
+              },
+              {
+                "id": "m3",
+                "uri": "file:///docs/shots/3.mp4",
+                "takeNo": 3,
+                "rating": "backup",
+                "name": "备选_第03条.mp4",
+                "size": 2000
+              },
+              {
+                "id": "m4",
+                "uri": "file:///docs/shots/4.mp4",
+                "takeNo": 4,
+                "rating": "backup",
+                "name": "备选_第04条.mp4",
+                "size": 2000
+              },
+              {
+                "id": "m5",
+                "uri": "file:///docs/shots/5.mp4",
+                "takeNo": 5,
+                "rating": "rejected",
+                "name": "淘汰_第05条.mp4",
+                "size": 2000
+              }
+            ],
+            "missing": [],
+            "note": ""
+          }
+        ],
+        "fileCount": 5,
+        "totalBytes": 6400,
+        "missingCount": 0
+      },
+      "budget": 650,
+      "items": [
+        {
+          "status": "已确认收到",
+          "bytes": 636,
+          "retry": 2
+        },
+        {
+          "status": "已发起分享",
+          "bytes": 636
+        },
+        {
+          "status": "已确认收到",
+          "bytes": 2000
+        },
+        {
+          "status": "已确认收到",
+          "original": true
+        },
+        {
+          "status": "已确认收到",
+          "bytes": 2000
+        }
+      ]
+    },
+    "names": [
+      "旧计划_b-oldall_01-of-05-r2.zip",
+      "旧计划_b-oldall_02-of-05.zip",
+      "01_b-oldall_03-of-05_备选_第03条.mp4",
+      "01_b-oldall_04-of-05_备选_第04条.mp4",
+      "01_b-oldall_05-of-05_淘汰_第05条.mp4"
+    ]
+  }
+]

@@ -83,7 +83,7 @@ export async function backfillThumbnails(db: Db, actions: ThumbBackfillActions):
     }
   }
 
-  for (const material of db.materials) {
+  for (const material of [...db.materials, ...db.plans.flatMap(plan => plan.extras ?? [])]) {
     if (material.thumbUri) continue;
     const uri = await createMaterialThumb(material.id, material.uri);
     if (uri) {

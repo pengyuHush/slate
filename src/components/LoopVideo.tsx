@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
-import React, { useCallback, useEffect, useImperativeHandle, useRef } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { reachedEnd } from '../domain/clip';
 import { colors } from '../theme/design';
@@ -35,6 +35,7 @@ function applyRate(player: VideoPlayer, rate: number): void {
 
 export interface LoopVideoHandle {
   player: VideoPlayer;
+  positionMs: () => number;
   seekTo: (ms: number) => void;
   play: () => void;
   pause: () => void;
@@ -45,6 +46,8 @@ export interface LoopVideoProps {
   /** 循环区间；不传则整段播放 */
   startMs?: number;
   endMs?: number;
+  /** 重新挂载时一次性定位到源文件的绝对时间，之后仍按原片段循环。 */
+  initialPositionMs?: number;
   autoPlay?: boolean;
   contentFit?: 'contain' | 'cover';
   style?: ViewStyle;
@@ -68,6 +71,7 @@ export function LoopVideo({
   uri,
   startMs = 0,
   endMs,
+  initialPositionMs,
   autoPlay = true,
   contentFit = 'contain',
   style,
@@ -82,19 +86,21 @@ export function LoopVideo({
 }: LoopVideoProps) {
   const rangeRef = useRef({ startMs, endMs, loopRange });
   const timeCallbackRef = useRef(onTimeUpdate);
+  const restoreError = useRef(onError);
+  useLayoutEffect(() => { restoreError.current = onError; }, [onError]);
   const guardRef = useRef(false);
+  const pendingSeek = useRef(initialPositionMs == null ? undefined :
+    Math.max(startMs, Math.min(initialPositionMs, endMs == null ? Infinity : endMs - 1)));
+  const wantsPlay = useRef(false);
+  const focused = useRef(true);
 
   const player = useVideoPlayer(uri, (p) => {
     p.bufferOptions = PLAYER_BUFFER;
     p.timeUpdateEventInterval = updateInterval;
     p.loop = false;
-    if (!loopRange) p.seekTolerance = { toleranceBefore: 0, toleranceAfter: 0 };
-    applyRate(p, playbackRate);
-    p.currentTime = startMs / 1000;
-    if (autoPlay) p.play();
+    if (!loopRange || initialPositionMs != null) p.seekTolerance = { toleranceBefore: 0, toleranceAfter: 0 };
   });
 
-  const focused = useRef(true);
   useEffect(() => {
     applyInterval(player, updateInterval);
   }, [player, updateInterval]);
@@ -118,20 +124,41 @@ export function LoopVideo({
 
   const seek = useCallback(
     (ms: number) => {
+      if (pendingSeek.current != null) {
+        pendingSeek.current = ms;
+        if (player.status !== 'readyToPlay') return;
+      }
       applySeek(player, ms);
     },
     [player],
   );
 
+  const rate = useRef(playbackRate);
+  useLayoutEffect(() => { rate.current = playbackRate; }, [playbackRate]);
+  const start = useCallback(() => {
+    // iOS 的非零 rate 会启动 AVPlayer。首次加载、暂停调速和回到抽屉都先缓存。
+    applyRate(player, rate.current);
+    applyPlay(player);
+  }, [player]);
+  const play = useCallback(() => {
+    wantsPlay.current = true;
+    if (focused.current && pendingSeek.current == null) start();
+  }, [start]);
+  const pause = useCallback(() => {
+    wantsPlay.current = false;
+    applyPause(player);
+  }, [player]);
+
   useImperativeHandle(
     handleRef,
     () => ({
       player,
+      positionMs: () => pendingSeek.current ?? Math.round(player.currentTime * 1000),
       seekTo: seek,
-      play: () => applyPlay(player),
-      pause: () => applyPause(player),
+      play,
+      pause,
     }),
-    [player, seek],
+    [player, seek, play, pause],
   );
 
   useEffect(() => {
@@ -141,30 +168,70 @@ export function LoopVideo({
 
   useEffect(() => {
     const subscription = player.addListener('timeUpdate', ({ currentTime }) => {
-      if (!focused.current) return;
+      if (!focused.current || pendingSeek.current != null) return;
       const ms = currentTime * 1000;
       timeCallbackRef.current?.(ms);
       const { startMs: from, endMs: to, loopRange: looping } = rangeRef.current;
-      if (!looping || to === undefined) return;
+      if (!looping || !wantsPlay.current || to === undefined) return;
       if (reachedEnd(ms, to) && !guardRef.current) {
         guardRef.current = true;
         applySeek(player, from);
-        if (!player.playing) applyPlay(player);
+        if (!player.playing) start();
         setTimeout(() => {
           guardRef.current = false;
         }, 150);
       }
     });
     return () => subscription.remove();
-  }, [player]);
+  }, [player, start]);
 
   useEffect(() => {
-    seek(startMs);
-    if (autoPlay) applyPlay(player);
-  }, [player, seek, startMs, autoPlay]);
+    if (pendingSeek.current == null) {
+      applySeek(player, startMs);
+      return;
+    }
+    let live = true;
+    let poll: ReturnType<typeof setInterval> | undefined;
+    const stop = () => {
+      clearInterval(poll);
+      clearTimeout(deadline);
+    };
+    const deadline = setTimeout(() => {
+      if (!live || pendingSeek.current == null) return;
+      stop();
+      pendingSeek.current = undefined;
+      wantsPlay.current = false;
+      applyPause(player);
+      restoreError.current?.();
+    }, 10000);
+    // Native seeks may finish after readyToPlay. Keep the reference silent until it lands.
+    const checkPosition = () => {
+      if (!live || !focused.current || pendingSeek.current == null) return;
+      const ms = player.currentTime * 1000;
+      if (!Number.isFinite(ms) || Math.abs(ms - pendingSeek.current) > 100) return;
+      stop();
+      pendingSeek.current = undefined;
+      if (wantsPlay.current) start();
+    };
+    const restore = (status: string) => {
+      if (!live || !focused.current || pendingSeek.current == null || status !== 'readyToPlay' || poll != null) return;
+      poll = setInterval(checkPosition, 50);
+      applySeek(player, pendingSeek.current);
+      checkPosition();
+    };
+    const sub = player.addListener('statusChange', ({ status }) => restore(status));
+    restore(player.status);
+    return () => { live = false; stop(); sub.remove(); };
+  }, [player, startMs, start]);
 
   useEffect(() => {
-    applyRate(player, playbackRate);
+    if (autoPlay) play();
+  }, [autoPlay, play]);
+
+  useEffect(() => {
+    if (focused.current && wantsPlay.current && pendingSeek.current == null && player.playing) {
+      applyRate(player, playbackRate);
+    }
   }, [player, playbackRate]);
 
   // 被新页面盖住的屏幕仍然挂载，不暂停就会在后台继续出声
@@ -172,14 +239,14 @@ export function LoopVideo({
   useFocusEffect(
     useCallback(() => {
       focused.current = true;
-      if (resumeOnFocusRef.current) applyPlay(player);
+      if (resumeOnFocusRef.current && wantsPlay.current && pendingSeek.current == null) start();
       resumeOnFocusRef.current = false;
       return () => {
         focused.current = false;
         resumeOnFocusRef.current = player.playing;
         applyPause(player);
       };
-    }, [player]),
+    }, [player, start]),
   );
 
   // The candidate grid borrows this player and renders its own single VideoView.

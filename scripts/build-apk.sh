@@ -26,6 +26,10 @@ tar -C "$SRC" \
   --exclude=./.expo --exclude=./android --exclude=./release --exclude=./.ai \
   -cf - . | tar -C "$DEST" -xf -
 
+echo "==> 在已有 Android 工程中刷新图标、启动屏等原生配置"
+cd "$DEST"
+./node_modules/.bin/expo prebuild --platform android --no-install --no-clean
+
 echo "==> 写入版本 versionCode=$CODE versionName=$VERSION"
 sed -i -E "s/versionCode [0-9]+/versionCode ${CODE}/; s/versionName \"[^\"]*\"/versionName \"${VERSION}\"/" \
   "$DEST/android/app/build.gradle"

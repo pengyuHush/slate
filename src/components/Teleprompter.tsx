@@ -5,6 +5,7 @@ import { colors, fontSize, radius, space } from '../theme/design';
 
 export interface TeleprompterProps {
   text: string;
+  active: boolean;
   onChangeText: (text: string) => void;
   onVoiceStart?: () => void;
   onClose: () => void;
@@ -14,21 +15,32 @@ export interface TeleprompterProps {
  * 预览区小窗提词（评审 Q2 决议）。
  * 已知限制：录制由系统相机完成，录制中无法叠加文字，因此提词只在 App 页面内可见。
  */
-export function Teleprompter({ text, onChangeText, onVoiceStart, onClose }: TeleprompterProps) {
+export function Teleprompter({ text, active, onChangeText, onVoiceStart, onClose }: TeleprompterProps) {
   const [editing, setEditing] = useState(text.trim().length === 0);
   const [fontSizeValue, setFontSizeValue] = useState(16);
   const [scrolling, setScrolling] = useState(false);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const offsetRef = useRef(0);
+  const contentHeight = useRef(0);
+  const viewportHeight = useRef(0);
 
   useEffect(() => {
+    if (!active || editing) {
+      contentHeight.current = 0;
+      return;
+    }
     if (!scrolling) return;
     const timer = setInterval(() => {
-      offsetRef.current += 2;
+      const limit = contentHeight.current - viewportHeight.current;
+      if (offsetRef.current >= limit) return;
+      offsetRef.current = Math.min(limit, offsetRef.current + 2);
       scrollRef.current?.scrollTo({ y: offsetRef.current, animated: false });
     }, 120);
     return () => clearInterval(timer);
-  }, [scrolling]);
+  }, [scrolling, active, editing]);
+
+  // 保留字号、编辑状态及进度，卸载 VoiceInput 以取消当前语音会话。
+  if (!active) return null;
 
   return (
     <View style={styles.card}>
@@ -63,7 +75,15 @@ export function Teleprompter({ text, onChangeText, onVoiceStart, onClose }: Tele
           style={styles.input}
         />
       ) : (
-        <ScrollView ref={scrollRef} style={styles.scroller} showsVerticalScrollIndicator={false}>
+        <ScrollView ref={scrollRef} style={styles.scroller} showsVerticalScrollIndicator={false}
+          accessibilityLabel="提词内容" scrollEventThrottle={16}
+          onLayout={event => { viewportHeight.current = event.nativeEvent.layout.height; }}
+          onScroll={event => { offsetRef.current = Math.max(0, event.nativeEvent.contentOffset.y); }}
+          onContentSizeChange={(_, height) => {
+            contentHeight.current = height;
+            offsetRef.current = Math.max(0, Math.min(offsetRef.current, height - viewportHeight.current));
+            if (offsetRef.current) scrollRef.current?.scrollTo({ y: offsetRef.current, animated: false });
+          }}>
           <Text style={[styles.script, { fontSize: fontSizeValue }]}>{text || '还没有提词内容，点「编辑」添加'}</Text>
         </ScrollView>
       )}

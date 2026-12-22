@@ -4,6 +4,11 @@ cd "$(dirname "$0")/.."
 export SLATE_DEFER_MODEL=1
 export NODE_BINARY="$(command -v node)"
 xcodebuild -version
+stage="$(mktemp -d)"
+trap 'rm -rf "$stage"' EXIT
+xcrun --sdk macosx swiftc modules/capture-kit/ios/CaptureChecks.swift scripts/check-ios-capture.swift \
+  -o "$stage/check-ios-capture"
+"$stage/check-ios-capture"
 node modules/offline-speech/prepare.mjs ios
 python3 scripts/ios-libraries.py
 npx expo prebuild --platform ios --no-install
@@ -11,8 +16,6 @@ npx expo prebuild --platform ios --no-install
 workspace="$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)"
 scheme="$(basename "$workspace" .xcworkspace)"
 test -n "$scheme"
-stage="$(mktemp -d)"
-trap 'rm -rf "$stage"' EXIT
 export NODE_ENV=production
 echo "Compiling $scheme for arm64 iPhoneOS"
 if ! xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release \
