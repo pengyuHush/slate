@@ -2,7 +2,7 @@ name: Slate iOS unsigned
 on:
   workflow_dispatch:
   push:
-    branches: [main, codex/ios-ipa]
+    branches: [codex/ios-028-intel]
     paths:
       - .github/workflows/ios-unsigned.yml
       - scripts/build-ios.sh
@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 55
     env:
       EXPO_NO_TELEMETRY: '1'
